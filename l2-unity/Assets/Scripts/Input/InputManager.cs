@@ -144,7 +144,7 @@ public class InputManager : MonoBehaviour
 
         if (!L2GameUI.Instance.MouseOverUI)
         {
-            if (RightClickHeld && CameraMoving)
+            if (RightClickHeld)
             {
                 TurnCamera = true;
                 L2GameUI.Instance.DisableMouse();
@@ -153,7 +153,7 @@ public class InputManager : MonoBehaviour
             ZoomAxis = _zoomAxisAction.ReadValue<float>();
         }
 
-        if (RightClickUp)
+        if (RightClickUp || (!RightClickHeld && TurnCamera))
         {
             TurnCamera = false;
             L2GameUI.Instance.EnableMouse();

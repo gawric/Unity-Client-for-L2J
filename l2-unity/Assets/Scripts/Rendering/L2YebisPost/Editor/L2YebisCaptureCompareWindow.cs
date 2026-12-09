@@ -87,7 +87,7 @@ public sealed class L2YebisCaptureCompareWindow : EditorWindow
         {
             if (!EditorApplication.isPlaying)
             {
-                _report = "Сначала Play Mode. Затем эта кнопка или клавиша G в окне Game. Солнечное время в Play держится на 12:00.";
+                _report = "Сначала Play Mode. Затем эта кнопка или клавиша G в окне Game. Солнечное время в Play держится на 17:00.";
             }
             else
             {

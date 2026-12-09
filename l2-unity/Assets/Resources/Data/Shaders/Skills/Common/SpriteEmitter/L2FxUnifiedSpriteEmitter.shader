@@ -3,6 +3,10 @@ Shader "L2/Effects/SpriteEmitter"
     Properties
     {
         _MainTex ("Texture", 2D) = "white" {}
+        [NoScaleOffset] _AnimNextFrames ("UTexture.AnimNext Frames", 2DArray) = "" {}
+        _AnimNextFrameCount ("AnimNext Frame Count", Float) = 0
+        _AnimNextFrameRate ("AnimNext Frame Rate", Float) = 0
+        [Toggle] _AnimNextOneTime ("AnimNext One-Time Clamp", Float) = 0
         _StartTime ("Start Time", Float) = 0
         _Seed ("Seed", Float) = 0
         _SpriteMotionRandStateBits ("Sprite Motion appRand TLS", Float) = 0
@@ -79,6 +83,7 @@ Shader "L2/Effects/SpriteEmitter"
         _SizeRangeYUc ("Size Y Min Max", Vector) = (1, 1, 0, 0)
         _SizeRangeZUc ("Size Z Min Max", Vector) = (1, 1, 0, 0)
         [Toggle] _UseSizeScale ("Use SizeScale", Float) = 0
+        [Toggle] _UseRegularSizeScale ("Use Regular 1/(1+Age) SizeScale", Float) = 1
         _SizeScaleRepeats ("SizeScale Repeats", Float) = 0
         _SizeScaleCount ("SizeScale Key Count", Float) = 2
         _SizeKey0 ("Size Key 0", Vector) = (0, 1, 0, 0)
@@ -108,6 +113,8 @@ Shader "L2/Effects/SpriteEmitter"
         [Toggle] _Fadeout ("Fade Out", Float) = 0
         _FadeoutStartTime ("Fade Out Start", Float) = 0
         _Opacity ("Opacity", Range(0, 2)) = 1
+        _OpacityRatio ("Weather Time Opacity", Range(0, 1)) = 1
+        [Toggle] _L2FxDistanceFog ("Original Map Distance Fog", Float) = 0
         _RgbBoost ("RGB Boost", Range(0, 16)) = 1
         [Toggle] _L2SpriteColorGammaToLinear ("Color Gamma To Linear", Float) = 0
 
@@ -118,6 +125,7 @@ Shader "L2/Effects/SpriteEmitter"
         _StaticSubdivision ("Static Subdivision", Float) = 0
 
         [Toggle] _IgnoreMainTexAlpha ("Ignore Texture Alpha", Float) = 0
+        [Toggle] _AdditiveTextureAlphaMask ("Fold Texture Alpha Into Additive RGB", Float) = 0
         [Toggle] _AlphaFromLuma ("Alpha From Luma", Float) = 0
         _LumaAlphaFloor ("Luma Alpha Floor", Range(0, 1)) = 0
         [Toggle] _UseSoftLumaAlpha ("Soft Luma Alpha", Float) = 0
@@ -125,6 +133,9 @@ Shader "L2/Effects/SpriteEmitter"
         _AlphaClipThreshold ("Alpha Clip Threshold (-1 off)", Float) = -1
         [Enum(Off,0,TexAlpha,1,Luma,2,RgbOpaque,3,DarkOpaqueHoles,4)] _DebugSpriteOut ("Debug Sprite Output", Float) = 0
 
+        [Enum(None,0,LightPerformance,1,HeavyPerformanceButElaborate,2)] _Refraction ("Native Refraction", Float) = 0
+        _RefrUScale ("Refraction U Scale", Float) = 0.06
+        _RefrVScale ("Refraction V Scale", Float) = 0.06
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src Blend", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst Blend", Float) = 1
         [Toggle] _ZWrite ("ZWrite", Float) = 0
@@ -144,6 +155,7 @@ Shader "L2/Effects/SpriteEmitter"
             "UniversalMaterialType" = "Unlit"
             "L2FxGpuInstancing" = "On"
         }
+        // Refraction replaces the copied scene colour instead of drawing the field.
         Blend [_SrcBlend] [_DstBlend]
         ZWrite [_ZWrite]
         ZTest LEqual
@@ -158,6 +170,48 @@ Shader "L2/Effects/SpriteEmitter"
             #pragma target 4.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_instancing
+            #include "L2FxUnifiedSpriteEmitter.Pass.hlsl"
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "L2RefractionField"
+            Tags { "LightMode" = "L2RefractionField" }
+
+            // Original large-refraction particles build a separate RGBA field.
+            // They do not replace SceneColor inside each individual quad.
+            Blend SrcAlpha OneMinusSrcAlpha
+            ZWrite Off
+            ZTest LEqual
+            Cull [_Cull]
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #include "L2FxUnifiedSpriteEmitter.Pass.hlsl"
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "L2RefractionRegion"
+            Tags { "LightMode" = "L2RefractionRegion" }
+
+            // Dedicated R8 region: clear the particle quads to zero. Camera
+            // alpha cannot hold this mask because sky and clouds overwrite it.
+            Blend Off
+            ColorMask R
+            ZWrite Off
+            ZTest LEqual
+            Cull [_Cull]
+
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex vert
+            #pragma fragment fragRegion
             #pragma multi_compile_instancing
             #include "L2FxUnifiedSpriteEmitter.Pass.hlsl"
             ENDHLSL

@@ -1,4 +1,4 @@
-﻿using AtmosphericHeightFog;
+using AtmosphericHeightFog;
 using System;
 using UnityEngine;
 
@@ -159,6 +159,7 @@ public class DayNightCycle : MonoBehaviour
             float hours = _clock.WorldHours;
             if (_skyReady && Mathf.Abs(hours - _appliedHours) < 0.0001f)
             {
+                L2ZoneEnvironment.ApplyCameraOverrides();
                 L2ActorPointLights.Push();
                 return;
             }
@@ -278,6 +279,7 @@ public class DayNightCycle : MonoBehaviour
         // Actor LUT is for pawns. Floor/world use TimeEnv0 TerrainAmbient
         // (UL2NEnvManager::GetTerrainAmbientColor) as GI — before Yebis.
         L2EnvWorldLut.PushGlobals(_clock.WorldHours, sample.actorAmbient, sample.sun);
+        L2ZoneEnvironment.ApplyCameraOverrides();
         L2ActorLightLut.PushGlobals(_clock.WorldHours);
         L2ActorPointLights.Push();
 

@@ -31,7 +31,7 @@ public class WorldClock : MonoBehaviour {
     [SerializeField] private float _timeElapsed = 0;
     [SerializeField] private bool _startClock = true;
     [SerializeField] private bool _holdAtHour = true;
-    [SerializeField] private float _heldHour = 13f;
+    [SerializeField] private float _heldHour = 17f;
     [SerializeField] private WorldTimer _worldTimer;
     [SerializeField] private Clock _clock;
 
@@ -70,7 +70,7 @@ public class WorldClock : MonoBehaviour {
             _instance.gameObject.SetActive(true);
             _instance._startClock = true;
             _instance._dayDurationMinutes = 2.5f;
-            _instance.PinAtHour(13f);
+            _instance.PinAtHour(17f);
             return _instance;
         }
 
@@ -105,7 +105,7 @@ public class WorldClock : MonoBehaviour {
             driver._worldTimer = existing._worldTimer;
         }
 
-        driver.PinAtHour(13f);
+        driver.PinAtHour(17f);
 
         _instance = driver;
         _bootstrapping = false;

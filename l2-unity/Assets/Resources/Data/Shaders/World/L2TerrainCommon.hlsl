@@ -22,9 +22,14 @@
 float4 _L2TerrainIntensityOrigin;
 float4 _L2TerrainIntensityOrigin1;
 float4 _L2TerrainIntensityOrigin2;
+// Material-bound, but deliberately outside UnityPerMaterial: depth-only passes
+// prune unused CBUFFER members while this shared helper still references it.
+float4 _L2SquareTerrainIntensityOrigin;
 TEXTURE2D(_L2TerrainIntensityMap);
 TEXTURE2D(_L2TerrainIntensityMap1);
 TEXTURE2D(_L2TerrainIntensityMap2);
+TEXTURE2D_ARRAY(_L2SquareTerrainIntensity);
+SAMPLER(sampler_L2SquareTerrainIntensity);
 
 void L2_TerrainIntensityCell(float2 worldUu, float4 origin, out float gx, out float gy, out float grid)
 {
@@ -44,6 +49,28 @@ float4 L2_TerrainIntensitySample(float2 worldUu)
     float gx;
     float gy;
     float grid;
+    if (_L2SquareTerrainIntensityOrigin.w > 1.0)
+    {
+        L2_TerrainIntensityCell(worldUu, _L2SquareTerrainIntensityOrigin, gx, gy, grid);
+        if (L2_TerrainIntensityInside(gx, gy, grid))
+        {
+            float2 uv = (float2(gx, gy) + 0.5) / grid;
+            float4 a = SAMPLE_TEXTURE2D_ARRAY_LOD(
+                _L2SquareTerrainIntensity, sampler_L2SquareTerrainIntensity,
+                uv, _L2StaticMeshMaskSlot0, 0);
+            float4 b = SAMPLE_TEXTURE2D_ARRAY_LOD(
+                _L2SquareTerrainIntensity, sampler_L2SquareTerrainIntensity,
+                uv, _L2StaticMeshMaskSlot1, 0);
+            if (a.g > 0.5 && b.g > 0.5)
+                return float4(lerp(a.r, b.r, saturate(_L2StaticMeshMaskBlend)), 1, 0, 1);
+            if (a.g > 0.5)
+                return float4(a.r, 1, 0, 1);
+            if (b.g > 0.5)
+                return float4(b.r, 1, 0, 1);
+            return float4(_L2TerrainIntensity, 0, 0, 1);
+        }
+    }
+
     L2_TerrainIntensityCell(worldUu, _L2TerrainIntensityOrigin, gx, gy, grid);
     if (L2_TerrainIntensityInside(gx, gy, grid))
     {

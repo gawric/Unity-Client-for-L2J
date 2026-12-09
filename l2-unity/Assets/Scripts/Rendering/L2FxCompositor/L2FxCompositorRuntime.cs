@@ -34,5 +34,7 @@ public static class L2FxCompositorRuntime
         L2FxGpuDrawQueue.FlushImmediateFallback();
         L2NameplateOverlayQueue.FlushImmediateFallback();
         Shader.SetGlobalFloat("_L2FxD3D9CompositorActive", 0f);
+        Shader.SetGlobalFloat("_L2FxRefractionFieldPass", 0f);
+        Shader.SetGlobalFloat("_L2FxLargeRefractionActive", 0f);
     }
 }

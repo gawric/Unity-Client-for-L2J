@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 public sealed class PlayerSpawner
 {
@@ -29,7 +29,10 @@ public sealed class PlayerSpawner
         if (identity == null || world == null)
             return null;
 
+        Vector3 serverPosition = identity.Position;
+        SpawnGroundDiagnostics.DumpGroundHits("player.initial", identity, serverPosition);
         identity.SetPosY(world.GetGroundHeight(identity.Position));
+        SpawnGroundDiagnostics.LogResolved("player.groundResolved", identity, serverPosition);
         identity.EntityType = EntityType.Player;
 
         CharacterRace race = (CharacterRace)appearance.Race;
@@ -47,6 +50,7 @@ public sealed class PlayerSpawner
             return null;
 
         EntitySpawnShared.Place(go, world.UsersContainer, identity.Position, identity.Heading, identity.Name);
+        SpawnGroundDiagnostics.LogStage("player.afterPlace", go, identity);
 
         PlayerEntity player = go.GetComponent<PlayerEntity>();
         player.Status = status;
@@ -73,9 +77,18 @@ public sealed class PlayerSpawner
         controller.Initialize();
         App.InjectGameObject(go);
         go.SetActive(true);
+        SpawnGroundDiagnostics.LogStage("player.afterActivate", go, identity);
 
-        PlayerAnimationController animation = go.GetComponentInChildren<PlayerAnimationController>();
-        animation.Initialize();
+        PlayerAnimationController animation = ResolveAnimationController(go, raceId, player);
+        if (animation == null)
+        {
+            // Without a controller PlayerEntity.Initialize dereferences
+            // PlayerAnimationController.Instance and the login dies. Abort the
+            // spawn instead of half-building a player.
+            Debug.LogError("PlayerSpawner: no Animator/PlayerAnimationController on " + go.name);
+            UnityEngine.Object.Destroy(go);
+            return null;
+        }
         EntitySpawnShared.RegisterAnimation(world, identity.Id, animation, player);
 
         Gear gear = go.GetComponent<Gear>();
@@ -104,6 +117,8 @@ public sealed class PlayerSpawner
 
         world.RegisterPlayer(player);
         _cubics.Sync(player);
+        SpawnGroundDiagnostics.LogStage("player.spawnComplete", go, identity);
+        player.StartCoroutine(SpawnGroundDiagnostics.Watch(go, identity, "player"));
         return player;
     }
 
@@ -122,5 +137,41 @@ public sealed class PlayerSpawner
         player.UpdateMAtkSpeed((int)statsIntr.MAtkSpd);
         player.RefreshVisuals();
         _cubics.Sync(player);
+    }
+
+    /// <summary>
+    /// The animation controller must live on the Animator GameObject (every clip
+    /// event calls into it). Container prefabs assembled by L2RacePrefabBuilder can
+    /// reference a rig built without it, which used to NRE on line 78.
+    /// Adds the component in place so a broken rig still enters the world.
+    /// </summary>
+    static PlayerAnimationController ResolveAnimationController(
+        GameObject go, CharacterRaceAnimation raceId, PlayerEntity player)
+    {
+        PlayerAnimationController animation = go.GetComponentInChildren<PlayerAnimationController>(true);
+        if (animation != null)
+        {
+            animation.Initialize();
+            return animation;
+        }
+
+        Animator animator = go.GetComponentInChildren<Animator>(true);
+        if (animator == null)
+        {
+            Debug.LogError("PlayerSpawner: race " + raceId + " prefab " + go.name +
+                " has no Animator — rebuild its rig with L2RacePrefabBuilder.");
+            return null;
+        }
+
+        // PlayerAnimationController.Initialize touches PlayerEntity and the
+        // animator only, so a runtime add is enough to keep the session alive.
+        // The prefab itself is still missing the component: run
+        // L2/Races/Repair All Race Containers to persist the fix.
+        animation = animator.gameObject.AddComponent<PlayerAnimationController>();
+        Debug.LogWarning("PlayerSpawner: race " + raceId + " rig " + go.name +
+            " had no PlayerAnimationController; added at runtime. " +
+            "Run L2/Races/Repair All Race Containers to fix the prefab.");
+        animation.Initialize();
+        return animation;
     }
 }

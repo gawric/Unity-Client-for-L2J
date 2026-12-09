@@ -15,20 +15,28 @@ public class PlayerAnimationController : BaseAnimationController
     {
         base.Initialize();
 
-        if (_instance == null)
+        // Only the local player's rig may claim the singleton. Re-initialising a
+        // pooled/destroyed rig must not steal it, and a stale reference (the old
+        // avatar was destroyed on relog) must be replaced instead of kept.
+        if (_instance == null || _instance == this)
         {
             _instance = this;
+            return;
         }
-        else
-        {
-            Destroy(this);
-        }
+
+        // Another live rig already owns it: this one is not the local avatar.
+        Destroy(this);
     }
 
     void OnDestroy()
     {
         base.OnDestroy();
-        _instance = null;
+        // Re-login destroys the previous avatar. Without this guard its OnDestroy
+        // ran after the new rig had claimed the singleton and nulled it, so
+        // PlayerEntity.Update*AtkSpeed/RunSpeed (called from PlayerSpawner.Spawn)
+        // dereferenced PlayerAnimationController.Instance and threw.
+        if (_instance == this)
+            _instance = null;
     }
 
     public void StartTrigger(string name)

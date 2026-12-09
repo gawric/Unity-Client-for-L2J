@@ -101,6 +101,7 @@ public static class L2MaterialPropertyCopier
     public static readonly int SpinCCWorCWId = Shader.PropertyToID("_SpinCCWorCW");
     public static readonly int L2MotionReplayEnabledId = Shader.PropertyToID("_L2MotionReplayEnabled");
     public static readonly int SpawnDeltaTimeId = Shader.PropertyToID("_SpawnDeltaTime");
+    public static readonly int DistanceFogId = Shader.PropertyToID("_L2FxDistanceFog");
 
     private const uint AppRandMultiplier = 214013u;
     private const uint AppRandIncrement = 2531011u;
@@ -464,6 +465,10 @@ public static class L2MaterialPropertyCopier
             CopyFloatIfPresent(runtimeMat, sharedMat, DebugAtlasPreviewId);
         }
         CopyFloatIfPresent(runtimeMat, sharedMat, Shader.PropertyToID("_L2FxWorldCalibration"));
+        CopyFloatIfPresent(runtimeMat, sharedMat, Shader.PropertyToID("_Refraction"));
+        CopyFloatIfPresent(runtimeMat, sharedMat, Shader.PropertyToID("_RefrUScale"));
+        CopyFloatIfPresent(runtimeMat, sharedMat, Shader.PropertyToID("_RefrVScale"));
+        CopyFloatIfPresent(runtimeMat, sharedMat, DistanceFogId);
         CopyFloatIfPresent(runtimeMat, sharedMat, Shader.PropertyToID("_L2FxHeUnitScaleEnable"));
         CopyFloatIfPresent(runtimeMat, sharedMat, Shader.PropertyToID("_L2FxHeUnitScale"));
         CopyFloatIfPresent(runtimeMat, sharedMat, Shader.PropertyToID("_VertMeshAnimEnable"));

@@ -1,5 +1,8 @@
 # Skeletal PSK + PSA -> FBX, same axis setup as the monster meshes.
 # blender -b -P psk_psa_to_fbx.py -- <psk> <psa> <fbx> <addon.py> [reference.fbx]
+# Add the token "scaled" anywhere after the addon to force bScaleDown=True
+# (L2 cm -> m, what the player body / armor FBX pipeline expects).
+# Add the token "mesh" to export the skeleton without baking the PSA takes.
 import bpy
 import os
 import sys
@@ -46,9 +49,12 @@ def _import_psk(mod, psk_path, scale_down):
 def main():
     args = _argv_after_dash()
     if len(args) < 4:
-        raise SystemExit("need <psk> <psa> <fbx> <addon.py> [reference.fbx]")
+        raise SystemExit("need <psk> <psa> <fbx> <addon.py> [reference.fbx|scaled] [mesh]")
     psk_path, psa_path, fbx_path, addon_path = args[0], args[1], args[2], args[3]
-    reference = args[4] if len(args) >= 5 else ""
+    rest = [a.lower() for a in args[4:]]
+    force_scaled = "scaled" in rest
+    mesh_only = "mesh" in rest
+    reference = next((a for a in args[4:] if a.lower() not in ("scaled", "mesh")), "")
     os.makedirs(os.path.dirname(fbx_path) or ".", exist_ok=True)
     mod = _load_addon(addon_path)
 
@@ -64,8 +70,8 @@ def main():
     raw_size = _mesh_size()
     print("PSK_RAW", raw_size)
 
-    scale_down = False
-    if ref_size and raw_size and ref_size[2] > 0.001:
+    scale_down = force_scaled
+    if not force_scaled and ref_size and raw_size and ref_size[2] > 0.001:
         ratio = raw_size[2] / ref_size[2]
         print("HEIGHT_RATIO", ratio)
         if ratio > 20.0:
@@ -76,7 +82,6 @@ def main():
         _import_psk(mod, psk_path, True)
         print("PSK_SCALED", _mesh_size())
 
-    mesh_only = len(args) >= 6 and args[5].lower() == "mesh"
     arm = next((obj for obj in bpy.context.scene.objects if obj.type == "ARMATURE"), None)
     if arm is None:
         raise SystemExit("no armature")

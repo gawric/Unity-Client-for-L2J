@@ -18,10 +18,15 @@ public sealed class L2FxCompositorRendererFeature : ScriptableRendererFeature
     [SerializeField]
     Shader yebisShader;
 
+    [SerializeField]
+    Shader refractionShader;
+
     Material _transferMaterial;
     Material _postMaterial;
     Material _yebisMaterial;
+    Material _refractionMaterial;
     L2SkyRenderPass _skyPass;
+    L2LargeRefractionRenderPass _refractionPass;
     L2FxCompositorRenderPass _pass;
     L2YebisPostRenderPass _yebisPass;
     L2TerrainOverlayRenderPass _terrainOverlayPass;
@@ -34,6 +39,8 @@ public sealed class L2FxCompositorRendererFeature : ScriptableRendererFeature
             postShader = Shader.Find("Hidden/L2/FxPostBloomContrast");
         if (yebisShader == null)
             yebisShader = Shader.Find("Hidden/L2/YebisPost");
+        if (refractionShader == null)
+            refractionShader = Shader.Find("Hidden/L2/FxRefractionComposite");
 
         if (transferShader != null)
         {
@@ -53,11 +60,19 @@ public sealed class L2FxCompositorRendererFeature : ScriptableRendererFeature
                 _yebisMaterial = CoreUtils.CreateEngineMaterial(yebisShader);
         }
 
+        if (refractionShader != null)
+        {
+            if (_refractionMaterial == null || _refractionMaterial.shader != refractionShader)
+                _refractionMaterial = CoreUtils.CreateEngineMaterial(refractionShader);
+        }
+
         _skyPass?.Dispose();
+        _refractionPass?.Dispose();
         _pass?.Dispose();
         _yebisPass?.Dispose();
         _skyPass = new L2SkyRenderPass(settings);
         _terrainOverlayPass = new L2TerrainOverlayRenderPass();
+        _refractionPass = new L2LargeRefractionRenderPass(settings, _refractionMaterial);
         _pass = new L2FxCompositorRenderPass(settings, _transferMaterial, _postMaterial)
         {
             renderPassEvent = settings != null
@@ -109,7 +124,17 @@ public sealed class L2FxCompositorRendererFeature : ScriptableRendererFeature
                 else
                 {
                     if (settings.directCameraColor)
+                    {
                         renderer.EnqueuePass(_skyPass);
+                        if (_refractionPass != null)
+                        {
+                            // Complete the scene distortion immediately before
+                            // the ordinary transparent FX that belong above it.
+                            _refractionPass.renderPassEvent =
+                                (RenderPassEvent)((int)settings.renderPassEvent - 1);
+                            renderer.EnqueuePass(_refractionPass);
+                        }
+                    }
 
                     _pass.renderPassEvent = settings.renderPassEvent;
                     renderer.EnqueuePass(_pass);
@@ -154,10 +179,12 @@ public sealed class L2FxCompositorRendererFeature : ScriptableRendererFeature
     protected override void Dispose(bool disposing)
     {
         _skyPass?.Dispose();
+        _refractionPass?.Dispose();
         _pass?.Dispose();
         _yebisPass?.Dispose();
         _pass = null;
         _skyPass = null;
+        _refractionPass = null;
         _yebisPass = null;
         _terrainOverlayPass = null;
         CoreUtils.Destroy(_transferMaterial);
@@ -166,6 +193,8 @@ public sealed class L2FxCompositorRendererFeature : ScriptableRendererFeature
         _postMaterial = null;
         CoreUtils.Destroy(_yebisMaterial);
         _yebisMaterial = null;
+        CoreUtils.Destroy(_refractionMaterial);
+        _refractionMaterial = null;
         L2FxGpuDrawQueue.Clear();
         L2NameplateOverlayQueue.Clear();
         base.Dispose(disposing);

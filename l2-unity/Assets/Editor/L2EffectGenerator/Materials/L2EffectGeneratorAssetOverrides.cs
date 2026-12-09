@@ -27,6 +27,25 @@ public static class L2EffectGeneratorAssetOverrides
                (effectNumber >= 512 && effectNumber <= 517);
     }
 
+    /// <summary>
+    /// fx_m_t0089 stores the smoke silhouette in alpha, but its fully transparent
+    /// texels still have RGB around 100/255. PTDS_Translucent is One+One and does
+    /// not use output alpha, so that RGB otherwise draws the whole quad as a pale
+    /// square. Fold only this texture's source alpha into RGB; keep its authored
+    /// 2x2 atlas, random-cell range and One+One render state unchanged.
+    /// </summary>
+    public static bool NeedsAdditiveTextureAlphaMask(UcEmitterDefinition emitter)
+    {
+        return emitter != null &&
+               emitter.TextureUSubdivisions == 2 &&
+               emitter.TextureVSubdivisions == 2 &&
+               string.Equals(emitter.DrawStyle, "PTDS_Translucent", StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(
+                   GetUcObjectName(emitter.TextureReference),
+                   "fx_m_t0089",
+                   StringComparison.OrdinalIgnoreCase);
+    }
+
     // Per-slot MainTex names. One entry is applied to every slot; several
     // entries map 1:1 onto MeshEmitter materials (duplicates are kept).
     static readonly Dictionary<string, string[]> StaticMeshToTextures =
@@ -442,8 +461,36 @@ public static class L2EffectGeneratorAssetOverrides
     }
 
     /// <summary>
+    /// fx_m_t0069 uses the Korean 2x4 column-major atlas. For this exact
+    /// authored range, High Elf uses cells 5..6 rather than the dumped 5..7.
+    /// Narrow only the random range; never change the atlas or its UV mapping.
+    /// </summary>
+    public static bool TryCorrectFxMt0069Subdivision57(
+        UcEmitterDefinition emitter,
+        ref int start,
+        ref int end)
+    {
+        if (emitter == null ||
+            emitter.SubdivisionStart != 5 ||
+            emitter.SubdivisionEnd != 7 ||
+            !string.Equals(
+                GetUcObjectName(emitter.TextureReference),
+                FxMt0069Atlas,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        start = 5;
+        end = 6;
+        return true;
+    }
+
+    /// <summary>
     /// fx_m_t0067 2x4 with UseRandomSubdivision and cells 2..4 is a bad dump.
-    /// Keep the 2x4 atlas, sample static cell 0, and store the range as 2..3.
+    /// Keep the 2x4 atlas and random cells 2..3, matching SpriteEmitter325.
+    /// StaticSubdivision remains serialized as 0 but is ignored in Random mode;
+    /// Static mode would incorrectly select the large white orb in cell 0.
     /// </summary>
     public static bool TryCorrectFxMt0067Uv24Random(
         UcEmitterDefinition emitter,

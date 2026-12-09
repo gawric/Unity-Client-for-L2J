@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -16,6 +16,7 @@ public abstract class AbstractGetCache
     protected Dictionary<string, GameObject> _etcItems;
     protected Dictionary<string, GameObject> _loadedModels;
     protected Dictionary<string, L2Npc> _npcs;
+    protected Dictionary<int, Material[]> _npcMaterials;
     protected Dictionary<string, L2Armor> _armors;
 
     protected GameObject[] _playerContainers;
@@ -153,7 +154,7 @@ public abstract class AbstractGetCache
             return null;
 
         string folder = parts[0];
-        string file = parts[1];
+        string file = parts[parts.Length - 1];
         string[] candidates =
         {
             $"Data/SysTextures/{folder}/Materials/{file}",
@@ -398,72 +399,19 @@ public abstract class AbstractGetCache
     {
         L2Npc npc = null;
         _npcs.TryGetValue(meshname, out npc);
-        
-        if (npc == null)
-        {
-            // Debug.LogWarning($"Can't find npc {meshname} model in ModelTable.");
+        return npc != null ? npc.baseModel : null;
+    }
+
+    public Material[] GetNpcMaterials(Npcgrp npcgrp)
+    {
+        if (npcgrp == null)
             return null;
-        }
-
-        AddMaterial(npc);
-        
-        return npc.baseModel;
-    }
-
-    private void AddMaterial(L2Npc npc)
-    {
-        if (npc.allMaterials.Count == 0 || npc.baseModel == null)
-            return;
-
-        Material[] materials = npc.allMaterials.Values.First();
-        if (materials == null || materials.Length == 0)
-            return;
-
-        SkinnedMeshRenderer[] renderers = npc.baseModel.GetComponentsInChildren<SkinnedMeshRenderer>(true);
-        SkinnedMeshRenderer fallback = null;
-        int fallbackSlots = -1;
-        bool assigned = false;
-        for (int r = 0; r < renderers.Length; r++)
-        {
-            SkinnedMeshRenderer renderer = renderers[r];
-            if (renderer == null)
-                continue;
-            int slotCount = renderer.sharedMaterials != null ? renderer.sharedMaterials.Length : 0;
-            if (slotCount > fallbackSlots)
-            {
-                fallback = renderer;
-                fallbackSlots = slotCount;
-            }
-            if (slotCount >= materials.Length && ApplyNpcMaterials(renderer, materials))
-                assigned = true;
-        }
-
-        if (!assigned && fallback != null)
-            ApplyNpcMaterials(fallback, materials);
-    }
-
-    static bool ApplyNpcMaterials(SkinnedMeshRenderer renderer, Material[] materials)
-    {
-        Material[] slots = renderer.sharedMaterials;
-        if (slots == null || slots.Length == 0 || materials == null || materials.Length == 0)
-            return false;
-
-        int count = slots.Length < materials.Length ? slots.Length : materials.Length;
-        Material[] next = new Material[slots.Length];
-        bool changed = false;
-        for (int i = 0; i < slots.Length; i++)
-            next[i] = slots[i];
-        for (int i = 0; i < count; i++)
-        {
-            if (materials[i] == null || next[i] == materials[i])
-                continue;
-            next[i] = materials[i];
-            changed = true;
-        }
-
-        if (changed)
-            renderer.sharedMaterials = next;
-        return changed || count > 0;
+        if (_npcMaterials != null && _npcMaterials.TryGetValue(npcgrp.NpcId, out Material[] materials))
+            return materials;
+        materials = new Material[npcgrp.Materials.Length];
+        for (int i = 0; i < materials.Length; i++)
+            materials[i] = LoadArmorMaterial(npcgrp.Materials[i]);
+        return materials;
     }
 
  

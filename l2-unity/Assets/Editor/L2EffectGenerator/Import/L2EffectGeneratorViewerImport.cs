@@ -56,15 +56,20 @@ public static class L2EffectGeneratorViewerImport
         return AssetDatabase.LoadAssetAtPath<Texture2D>(destPath);
     }
 
-    public static Mesh TryImportMesh(string staticMeshReference)
+    public static Mesh TryImportMesh(string staticMeshReference, bool normalizeGroundPlane = true)
     {
         if (!L2EffectImportUtil.TryParseRef(staticMeshReference, out string package, out string objectName))
         {
             return null;
         }
 
-        string destPath = MeshDestFolder + "/" + objectName + ".asset";
-        Mesh existing = L2EffectImportUtil.LoadProjectMesh(objectName);
+        // Map meshes keep the authored UE plane in a separate asset. Reusing the
+        // skill-normalized mesh would also change existing skill prefabs by reference.
+        string destPath = MeshDestFolder + (normalizeGroundPlane ? "/" : "/Map/") +
+            objectName + ".asset";
+        Mesh existing = normalizeGroundPlane
+            ? L2EffectImportUtil.LoadProjectMesh(objectName)
+            : AssetDatabase.LoadAssetAtPath<Mesh>(destPath);
         bool isOurAsset = existing != null &&
             string.Equals(
                 AssetDatabase.GetAssetPath(existing),
@@ -90,7 +95,8 @@ public static class L2EffectGeneratorViewerImport
         }
 
         int pskSlots = L2EffectGeneratorPskMesh.CountMaterialSlots(psk);
-        if (existing != null && existing.subMeshCount >= Math.Max(1, pskSlots))
+        if (normalizeGroundPlane && existing != null &&
+            existing.subMeshCount >= Math.Max(1, pskSlots))
         {
             return existing;
         }
@@ -101,17 +107,18 @@ public static class L2EffectGeneratorViewerImport
 
         try
         {
-            L2EffectImportUtil.EnsureFolder(MeshDestFolder);
+            L2EffectImportUtil.EnsureFolder(normalizeGroundPlane
+                ? MeshDestFolder : MeshDestFolder + "/Map");
             if (existing != null)
             {
-                L2EffectGeneratorPskMesh.Load(psk, existing);
+                L2EffectGeneratorPskMesh.Load(psk, existing, normalizeGroundPlane);
                 existing.name = objectName;
                 EditorUtility.SetDirty(existing);
                 AssetDatabase.SaveAssetIfDirty(existing);
             }
             else
             {
-                Mesh mesh = L2EffectGeneratorPskMesh.Load(psk);
+                Mesh mesh = L2EffectGeneratorPskMesh.Load(psk, null, normalizeGroundPlane);
                 mesh.name = objectName;
                 AssetDatabase.CreateAsset(mesh, destPath);
                 AssetDatabase.ImportAsset(destPath);

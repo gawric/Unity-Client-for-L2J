@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -250,6 +250,14 @@ public static class L2EnvWorldLut
         Shader.SetGlobalFloat(FogEndId, FogEndUu * uuToUnity);
         Shader.SetGlobalFloat(FogScaleId, uuToUnity > 1e-8f ? (1f / FogRangeUu) / uuToUnity : 0f);
         Shader.SetGlobalFloat(FogEnableId, 1f);
+    }
+
+    /// <summary>Restore outdoor static-mesh ambient after leaving an authored ZoneInfo.</summary>
+    public static void PushStaticMeshAmbient(float worldHours)
+    {
+        EnsureLoaded();
+        if (IsReady)
+            Shader.SetGlobalColor(StaticMeshAmbientId, SampleAt(worldHours).staticMeshAmbient);
     }
 
     public static void PushGlobals(float worldHours, Color actorAmbient, Color sunColor)

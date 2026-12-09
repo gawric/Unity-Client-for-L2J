@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+[Serializable]
 public struct UcRange
 {
     public float Min;
@@ -15,6 +16,7 @@ public struct UcRange
     }
 }
 
+[Serializable]
 public struct UcVectorRange
 {
     public UcRange X;
@@ -35,6 +37,7 @@ public struct UcVectorRange
     }
 }
 
+[Serializable]
 public struct UcColorScaleKey
 {
     public int Index;
@@ -42,6 +45,7 @@ public struct UcColorScaleKey
     public Color Color;
 }
 
+[Serializable]
 public struct UcSizeScaleKey
 {
     public int Index;
@@ -49,6 +53,7 @@ public struct UcSizeScaleKey
     public float RelativeSize;
 }
 
+[Serializable]
 public struct UcVectorScaleKey
 {
     public int Index;
@@ -56,6 +61,20 @@ public struct UcVectorScaleKey
     public Vector3 RelativeValue;
 }
 
+[Serializable]
+public sealed class UcTextureAnimation
+{
+    public int SlotIndex;
+    public string RootTextureReference;
+    public List<string> Frames = new List<string>();
+    public float MinFrameRate;
+    public float MaxFrameRate;
+    public int TotalFrameNum;
+    public int PrimeCount;
+    public bool OneTimeAnimLoop;
+}
+
+[Serializable]
 public sealed class UcEmitterDefinition
 {
     public string ClassName;
@@ -65,6 +84,9 @@ public sealed class UcEmitterDefinition
     public int MaxParticles = 10;
     public bool HasInitialParticlesPerSecond;
     public int InitialParticlesPerSecond;
+    // Engine.ParticleEmitter default. Automatic mode derives the effective
+    // rate from MaxParticles / LifetimeRange center and ignores InitialPPS.
+    public bool AutomaticInitialSpawning = true;
     public bool HasLifetimeRange;
     public float LifetimeMin;
     public float LifetimeMax;
@@ -77,9 +99,18 @@ public sealed class UcEmitterDefinition
     public float WarmupTicksPerSecond;
 
     public string TextureReference;
+    // Per-mesh-submesh material overrides from Engine.ParticleEmitter.CustomMaterials.
+    // Null entries retain the StaticMesh material at that slot.
+    public List<string> CustomMaterials = new List<string>();
+    public List<UcTextureAnimation> TextureAnimations = new List<UcTextureAnimation>();
     public string DrawStyle = "PTDS_Translucent";
     public string StartLocationShape;
     public string UseDirectionAs;
+    // Engine.ESpriteRefraction: 0=None, 1=LightPerformance,
+    // 2=HeavyPerformanceButElaborate. Defaults come from Engine.SpriteEmitter.uc.
+    public int Refraction;
+    public float RefrUScale = 0.06f;
+    public float RefrVScale = 0.06f;
     public string GetVelocityDirectionFrom;
     public string UseRotationFrom;
     public string CoordinateSystem;
@@ -96,6 +127,8 @@ public sealed class UcEmitterDefinition
     public bool SpinParticles;
     public bool UniformSize;
     public bool UseSizeScale;
+    // Engine.ParticleEmitter default: 1 / (1 + Particle.Time), not a curve interpolation flag.
+    public bool UseRegularSizeScale = true;
     public bool UseColorScale;
     public bool FadeIn;
     public bool FadeOut;
@@ -108,6 +141,8 @@ public sealed class UcEmitterDefinition
     public bool RespawnDeadParticles = true;
 
     public float Opacity = 1f;
+    /// <summary>Original UParticleEmitter.WeatherRangeTime; values remain authored HHMM.</summary>
+    public List<UcRange> WeatherRangeTime = new List<UcRange>();
     public float FadeInEndTime;
     public float FadeOutStartTime;
     public float ColorScaleRepeats;
@@ -208,6 +243,33 @@ public sealed class UcEmitterDefinition
     {
         return !HasLifetimeRange &&
                InferLifetimeWhenRangeMissing() > DefaultLifetimeSeconds + 1e-4f;
+    }
+
+    public float ResolveAutomaticLifetimeCenter()
+    {
+        ResolveLifetimeRange(out float min, out float max);
+        return Math.Max(0.01f, (min + max) * 0.5f);
+    }
+
+    public int ResolveAuthoredCountPerSecond()
+    {
+        return !AutomaticInitialSpawning && HasInitialParticlesPerSecond
+            ? Math.Max(0, InitialParticlesPerSecond)
+            : 0;
+    }
+
+    public float ResolveEffectiveCountPerSecond()
+    {
+        return AutomaticInitialSpawning
+            ? Math.Max(1, MaxParticles) / ResolveAutomaticLifetimeCenter()
+            : ResolveAuthoredCountPerSecond();
+    }
+
+    public bool ShouldUseBurstSpawning()
+    {
+        return !AutomaticInitialSpawning &&
+               HasInitialParticlesPerSecond &&
+               InitialParticlesPerSecond >= 100;
     }
 
     float InferLifetimeWhenRangeMissing()

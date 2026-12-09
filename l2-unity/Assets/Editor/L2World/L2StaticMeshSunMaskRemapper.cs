@@ -236,14 +236,32 @@ public static class L2StaticMeshSunMaskRemapper
         out float maxError,
         out int maxCandidates)
     {
-        Vector3[] sourcePositions = source.DecodePositions();
-        Vector3[] sourceNormals = source.DecodeNormals();
-        Vector2[] sourceUv = source.DecodeUv0();
+        return RemapVertices(
+            source.DecodePositions(),
+            source.DecodeNormals(),
+            source.DecodeUv0(),
+            unityMesh,
+            out maxError,
+            out maxCandidates);
+    }
+
+    public static int[] RemapVertices(
+        Vector3[] sourcePositions,
+        Vector3[] sourceNormals,
+        Vector2[] sourceUv,
+        Mesh unityMesh,
+        out float maxError,
+        out int maxCandidates)
+    {
+        if (sourceUv == null)
+            sourceUv = Array.Empty<Vector2>();
+        if (sourceNormals == null)
+            sourceNormals = Array.Empty<Vector3>();
         Vector3[] unityPositions = unityMesh.vertices;
         Vector3[] unityNormals = unityMesh.normals;
         Vector2[] unityUv = unityMesh.uv;
-        bool requireUniqueSource = sourcePositions.Length == unityPositions.Length;
-        var usedSource = requireUniqueSource ? new bool[sourcePositions.Length] : null;
+        // FBX splits coincident source positions by normal/UV. A source position
+        // may therefore be selected more than once; never use greedy uniqueness.
         var cells = new Dictionary<Cell, List<int>>();
         for (int i = 0; i < sourcePositions.Length; i++)
         {
@@ -277,8 +295,6 @@ public static class L2StaticMeshSunMaskRemapper
                 for (int n = 0; n < indices.Count; n++)
                 {
                     int sourceIndex = indices[n];
-                    if (requireUniqueSource && usedSource[sourceIndex])
-                        continue;
                     float distance = Vector3.Distance(unityPositions[vertex], sourcePositions[sourceIndex]);
                     if (distance > MaxPositionError)
                         continue;
@@ -315,8 +331,6 @@ public static class L2StaticMeshSunMaskRemapper
             if (best < 0)
                 return null;
             result[vertex] = best;
-            if (requireUniqueSource)
-                usedSource[best] = true;
             maxError = Mathf.Max(maxError, bestDistance);
             maxCandidates = Mathf.Max(maxCandidates, candidateCount);
         }

@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 public sealed class MonsterSpawner
 {
@@ -19,7 +19,7 @@ public sealed class MonsterSpawner
         EntityIdentity identity = request.Identity;
         identity.SetPosY(world.GetGroundHeight(identity.Position));
 
-        GameObject npcGo = EntitySpawnShared.AcquireNpcGameObject(_pool, request.Prefab, identity);
+        GameObject npcGo = EntitySpawnShared.AcquireNpcGameObject(_pool, request.Prefab, identity, request.Materials);
         if (npcGo == null)
             return null;
 

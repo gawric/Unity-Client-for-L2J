@@ -91,6 +91,132 @@ public static class L2FxGpuDrawQueue
         s_Items.Clear();
     }
 
+    static readonly int RefractionId = Shader.PropertyToID("_Refraction");
+    static readonly int RefrUScaleId = Shader.PropertyToID("_RefrUScale");
+    static readonly int RefrVScaleId = Shader.PropertyToID("_RefrVScale");
+
+    static bool IsLargeRefraction(DrawItem item)
+    {
+        Material material = item.Material;
+        return material != null &&
+               material.HasProperty(RefractionId) &&
+               material.GetFloat(RefractionId) > 1.5f;
+    }
+
+    /// <summary>
+    /// Large refraction is one screen-space operation in the original renderer,
+    /// not an independent SceneColor lookup inside each particle. All emitters
+    /// in that operation must use the same c0.xy coefficient.
+    /// </summary>
+    public static bool TryGetUniformLargeRefractionScale(out Vector2 scale)
+    {
+        scale = Vector2.zero;
+        bool found = false;
+
+        for (int i = 0; i < s_Items.Count; i++)
+        {
+            DrawItem item = s_Items[i];
+            if (item.Mesh == null || item.Material == null ||
+                item.InstanceCount <= 0 || !IsLargeRefraction(item))
+            {
+                continue;
+            }
+
+            Material material = item.Material;
+            if (!material.HasProperty(RefrUScaleId) ||
+                !material.HasProperty(RefrVScaleId))
+            {
+                scale = Vector2.zero;
+                return false;
+            }
+
+            Vector2 candidate = new Vector2(
+                material.GetFloat(RefrUScaleId),
+                material.GetFloat(RefrVScaleId));
+            if (!found)
+            {
+                scale = candidate;
+                found = true;
+            }
+            else if (Mathf.Abs(scale.x - candidate.x) > 1e-6f ||
+                     Mathf.Abs(scale.y - candidate.y) > 1e-6f)
+            {
+                // Keep the old per-particle fallback rather than silently
+                // applying one emitter's coefficient to a different emitter.
+                scale = Vector2.zero;
+                return false;
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// Draw only Refraction=2 items into the field target. Other GPU effects
+    /// stay queued for the ordinary compositor pass.
+    /// </summary>
+    public static void FlushLargeRefraction(CommandBuffer cmd)
+    {
+        if (cmd == null)
+            return;
+
+        s_Items.Sort((a, b) => a.RendererPriority.CompareTo(b.RendererPriority));
+
+        for (int i = 0; i < s_Items.Count; i++)
+        {
+            DrawItem item = s_Items[i];
+            if (item.Mesh == null || item.Material == null ||
+                item.InstanceCount <= 0 || !IsLargeRefraction(item))
+            {
+                continue;
+            }
+
+            cmd.DrawMeshInstanced(
+                item.Mesh,
+                item.Submesh,
+                item.Material,
+                1,
+                item.Matrices,
+                item.InstanceCount,
+                item.Properties);
+        }
+
+        for (int i = s_Items.Count - 1; i >= 0; i--)
+        {
+            if (IsLargeRefraction(s_Items[i]))
+                s_Items.RemoveAt(i);
+        }
+    }
+
+    /// <summary>
+    /// Mark large-refraction quads in the dedicated R8 region target.
+    /// The queue is retained for the immediately following field draw.
+    /// </summary>
+    public static void FlushLargeRefractionRegion(CommandBuffer cmd)
+    {
+        if (cmd == null)
+            return;
+
+        for (int i = 0; i < s_Items.Count; i++)
+        {
+            DrawItem item = s_Items[i];
+            if (item.Mesh == null || item.Material == null ||
+                item.InstanceCount <= 0 || !IsLargeRefraction(item))
+            {
+                continue;
+            }
+
+            cmd.DrawMeshInstanced(
+                item.Mesh,
+                item.Submesh,
+                item.Material,
+                2,
+                item.Matrices,
+                item.InstanceCount,
+                item.Properties);
+        }
+    }
+
     static void DrawItemNow(DrawItem item)
     {
         var rp = new RenderParams(item.Material)

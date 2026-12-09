@@ -26,6 +26,8 @@
 #include "../Decompile_Common/Essence/L2FxHE_CoordinateSystem.hlsl"
 #include "../Decompile_Common/Essence/L2FxHE_Revolution.hlsl"
 #include "../Decompile_Common/Essence/L2FxHE_VertMesh.hlsl"
+#include "../L2FxAnimNext.hlsl"
+#include "../L2FxDistanceFog.hlsl"
 
 TEXTURE2D(_MainTex);
 SAMPLER(sampler_MainTex);
@@ -43,6 +45,9 @@ TEXTURE2D(_VertMeshFramePosTex);
 // Size: 0=uniform, 1=XY + sampled Z, 2=full XYZ.
 CBUFFER_START(UnityPerMaterial)
     float4 _MainTex_ST;
+    float _AnimNextFrameCount;
+    float _AnimNextFrameRate;
+    float _AnimNextOneTime;
     float4 _SecondTex_ST;
     float _UseSecondTex;
     float _StartTime;
@@ -141,6 +146,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _ColorMulMin;
     float4 _ColorMulMax;
     float _ColorScaleRepeats;
+    float _ColorScaleCount;
     float4 _ColorKey0;
     float _ColorKey1Time;
     float4 _ColorKey1;
@@ -152,6 +158,26 @@ CBUFFER_START(UnityPerMaterial)
     float4 _ColorKey4;
     float _ColorKey5Time;
     float4 _ColorKey5;
+    float _ColorKey6Time;
+    float4 _ColorKey6;
+    float _ColorKey7Time;
+    float4 _ColorKey7;
+    float _ColorKey8Time;
+    float4 _ColorKey8;
+    float _ColorKey9Time;
+    float4 _ColorKey9;
+    float _ColorKey10Time;
+    float4 _ColorKey10;
+    float _ColorKey11Time;
+    float4 _ColorKey11;
+    float _ColorKey12Time;
+    float4 _ColorKey12;
+    float _ColorKey13Time;
+    float4 _ColorKey13;
+    float _ColorKey14Time;
+    float4 _ColorKey14;
+    float _ColorKey15Time;
+    float4 _ColorKey15;
     float _FadeIn;
     float _FadeInEndTime;
     float _FadeOut;
@@ -160,6 +186,8 @@ CBUFFER_START(UnityPerMaterial)
     float _SrcBlend;
     float _DstBlend;
     float _Opacity;
+    float _OpacityRatio;
+    float _L2FxDistanceFog;
     float _RgbBoost;
     float _L2SpriteColorGammaToLinear;
     float _IgnoreMainTexAlpha;
@@ -191,6 +219,7 @@ struct Varyings
     float2 uv : TEXCOORD0;
     half4 color : COLOR0;
     nointerpolation float4 debugData : TEXCOORD1;
+    float viewAbsZ : TEXCOORD2;
 };
 
 float L2FxUnified_ResolveAge(float lifetime, float delay)
@@ -231,10 +260,11 @@ float L2FxUnified_ResolveColorFadeAlphaBlend()
 
 float4 L2FxUnified_ResolveColor(float ageSeconds, float lifetime, float3 colorMul)
 {
-    float4 color = L2Fx_MeshColorFade_FullKeys6(
+    float4 color = L2Fx_MeshColorFade_FullKeys16(
         ageSeconds,
         lifetime,
         _ColorScaleRepeats,
+        _ColorScaleCount,
         colorMul,
         _FadeIn,
         _FadeInEndTime,
@@ -247,7 +277,17 @@ float4 L2FxUnified_ResolveColor(float ageSeconds, float lifetime, float3 colorMu
         _ColorKey2Time, _ColorKey2,
         _ColorKey3Time, _ColorKey3,
         _ColorKey4Time, _ColorKey4,
-        _ColorKey5Time, _ColorKey5);
+        _ColorKey5Time, _ColorKey5,
+        _ColorKey6Time, _ColorKey6,
+        _ColorKey7Time, _ColorKey7,
+        _ColorKey8Time, _ColorKey8,
+        _ColorKey9Time, _ColorKey9,
+        _ColorKey10Time, _ColorKey10,
+        _ColorKey11Time, _ColorKey11,
+        _ColorKey12Time, _ColorKey12,
+        _ColorKey13Time, _ColorKey13,
+        _ColorKey14Time, _ColorKey14,
+        _ColorKey15Time, _ColorKey15);
     return L2Fx_SpriteColor_ApplyGammaToLinearIfEnabled(
         color,
         L2Fx_D3d9EffectiveGammaToggle(_L2SpriteColorGammaToLinear));
@@ -701,6 +741,7 @@ Varyings vert(Attributes IN)
         evaluatedLocationUe, _L2FxWorldCalibration);
     float3 positionWS = TransformObjectToWorld(motionOS + localMeshOS);
     OUT.positionHCS = TransformWorldToHClip(positionWS);
+    OUT.viewAbsZ = abs(TransformWorldToView(positionWS).z);
     OUT.uv = IN.uv * _MainTex_ST.xy + _MainTex_ST.zw;
 
     float visible = (_UseManualAge > 0.5
@@ -713,7 +754,12 @@ Varyings vert(Attributes IN)
 
 half4 frag(Varyings IN) : SV_Target
 {
-    half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv);
+    bool animNext = _AnimNextFrameCount > 1.5 && _AnimNextFrameRate > 0.0;
+    int animFrame = L2Fx_AnimNextFrameIndex(
+        _Time.y, _AnimNextFrameCount, _AnimNextFrameRate, _AnimNextOneTime);
+    half4 tex = animNext
+        ? L2Fx_AnimNextSample(IN.uv, animFrame)
+        : SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv);
     half texAlpha = _IgnoreMainTexAlpha > 0.5 ? 1.0h : tex.a;
     if (_AlphaClipThreshold >= 0.0 && _IgnoreMainTexAlpha < 0.5)
         clip(tex.a - (half)_AlphaClipThreshold);
@@ -735,6 +781,14 @@ half4 frag(Varyings IN) : SV_Target
             (half)L2Fx_D3d9EffectiveRgbBoost(_RgbBoost),
         texAlpha * IN.color.a * (half)_TextureFactor.a);
 #endif
+    // UParticleEmitter.OpacityRatio is independent of authored Opacity. Apply
+    // it to RGB for additive/modulated draws, and to coverage for alpha blend.
+    half weatherRatio = (half)saturate(_OpacityRatio);
+    if (abs(_SrcBlend - 5.0) >= 0.5 || abs(_DstBlend - 10.0) >= 0.5)
+        color.rgb *= weatherRatio;
+    color.a *= weatherRatio;
+    color.rgb = (half3)L2Fx_ApplyDistanceFog(
+        color.rgb, IN.viewAbsZ, _L2FxDistanceFog, _SrcBlend, _DstBlend);
     color.rgb += (half3)(IN.debugData.xyz * (_DebugMeshOut * 1e-10));
     return color;
 }

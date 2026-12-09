@@ -3,14 +3,19 @@
 // Cull Front shows the opposite shell: its normals point away from the camera,
 // so the whole crown is one brightness.
 // rgb = saturate(tex * Color0 * 2); a = tex.a * Color0.a (not *2).
+// Sunlight uses the original per-vertex ActorStaticLight mask in TEXCOORD3.
 Shader "L2/World/TreeLeafModulate2X"
 {
     Properties
     {
         [MainTexture] _BaseMap ("Texture", 2D) = "white" {}
+        _OpacityTex ("Opacity", 2D) = "white" {}
         [MainColor] _BaseColor ("Color", Color) = (1, 1, 1, 1)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
         _Cutoff ("Alpha Cutoff", Range(0, 1)) = 0
+        [HideInInspector] _AlphaClip ("Alpha Clip", Float) = 1
+        [HideInInspector] _UseSeparateOpacity ("Separate Opacity", Float) = 0
+        [HideInInspector] _ZWrite ("Depth Write", Float) = 0
         [HideInInspector] _L2HasSunMask ("L2 Sun Mask", Float) = 0
         [HideInInspector] _MainTex ("BaseMap", 2D) = "white" {}
     }
@@ -68,7 +73,10 @@ Shader "L2/World/TreeLeafModulate2X"
                 OUT.positionCS = posInputs.positionCS;
                 OUT.uv = L2_TreeUv(IN.uv);
                 OUT.color = L2_TreeVertexColor(IN.color);
-                OUT.sun = L2_StaticMeshDirectSun(TransformObjectToWorldNormal(IN.normalOS));
+                float3 normalWS = TransformObjectToWorldNormal(IN.normalOS);
+                OUT.sun = _L2HasSunMask > 0.5
+                    ? L2_StaticMeshMaskedSun(IN.sunMask.x, normalWS)
+                    : float3(0, 0, 0);
                 OUT.viewAbsZ = abs(posInputs.positionVS.z);
                 return OUT;
             }
@@ -77,9 +85,9 @@ Shader "L2/World/TreeLeafModulate2X"
             {
                 half4 tex = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv);
                 float3 rgb = L2_TreeColorRgb(tex.rgb, IN.color.rgb, IN.sun, IN.viewAbsZ);
-                float a = saturate(tex.a * IN.color.a * _BaseColor.a);
-                clip(a - _Cutoff);
-                return half4(rgb, a);
+                half alpha = L2_TreeAlpha(tex.a, IN.uv, IN.color.a);
+                L2_TreeAlphaClip(alpha);
+                return half4(rgb, alpha);
             }
             ENDHLSL
         }

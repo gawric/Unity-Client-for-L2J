@@ -88,6 +88,8 @@ public static class L2EffectGeneratorMaterialConfigurator
         ApplyMeshSlotShading(material, emitter, meshSlotIndex);
         // After slot shading: it resets _IgnoreMainTexAlpha on every mesh.
         ApplyHeBrightenUnbakedOpacity(material, emitter, effectClassName);
+        L2EffectTextureAnimation.Configure(
+            material, emitter, meshSlotIndex, effectClassName);
 
         EditorUtility.SetDirty(material);
         AssetDatabase.SaveAssetIfDirty(material);
@@ -265,8 +267,11 @@ public static class L2EffectGeneratorMaterialConfigurator
             0f));
     }
 
-    const string Sh2VertMeshBankPath =
-        "Assets/Resources/Data/StaticMeshes/LineageEffectsStaticmeshes/sh2_frames/sh2_VertMeshFrameBank.asset";
+    static string VertMeshBankPath(string meshName)
+    {
+        return L2EffectPackageRoots.MeshDestFolder + "/" + meshName + "_frames/" +
+               meshName + "_VertMeshFrameBank.asset";
+    }
 
     static void ConfigureVertMesh(
         Material material,
@@ -285,10 +290,13 @@ public static class L2EffectGeneratorMaterialConfigurator
         }
 
         string meshName = L2EffectGeneratorAssetOverrides.GetUcObjectName(emitter.StaticMeshReference);
-        L2VertMeshFrameBank bank = null;
-        if (string.Equals(meshName, "sh2", StringComparison.OrdinalIgnoreCase))
+        string bankPath = VertMeshBankPath(meshName);
+        L2VertMeshFrameBank bank = AssetDatabase.LoadAssetAtPath<L2VertMeshFrameBank>(bankPath);
+        if ((bank == null || bank.framePositionTex == null || bank.frameCount <= 0) &&
+            !string.Equals(meshName, "sh2", StringComparison.OrdinalIgnoreCase))
         {
-            bank = AssetDatabase.LoadAssetAtPath<L2VertMeshFrameBank>(Sh2VertMeshBankPath);
+            // Generic High Elf path. The hand-verified sh2 bank remains untouched.
+            bank = CreateVertMeshBank(emitter.StaticMeshReference, meshName, bankPath);
         }
 
         if (bank == null || bank.framePositionTex == null || bank.frameCount <= 0)
@@ -315,18 +323,137 @@ public static class L2EffectGeneratorMaterialConfigurator
         }
     }
 
+    static L2VertMeshFrameBank CreateVertMeshBank(
+        string meshReference,
+        string meshName,
+        string bankPath)
+    {
+        if (!L2EffectImportUtil.TryParseRef(meshReference, out string package, out _) ||
+            string.IsNullOrWhiteSpace(meshName))
+        {
+            return null;
+        }
+
+        string source = System.IO.Path.Combine(
+            L2EffectPackageRoots.ExtractRoot(),
+            "Meshes",
+            L2EffectImportUtil.Sanitize(meshName),
+            package,
+            "VertMesh",
+            meshName + ".frames.bin");
+        if (!System.IO.File.Exists(source))
+        {
+            return null;
+        }
+
+        try
+        {
+            byte[] bytes = System.IO.File.ReadAllBytes(source);
+            using var reader = new System.IO.BinaryReader(
+                new System.IO.MemoryStream(bytes, false));
+            byte[] magic = reader.ReadBytes(8);
+            if (magic.Length != 8 ||
+                magic[0] != (byte)'L' || magic[1] != (byte)'2' ||
+                magic[2] != (byte)'V' || magic[3] != (byte)'M' ||
+                magic[4] != (byte)'F' || magic[5] != (byte)'R' ||
+                magic[6] != (byte)'M' || magic[7] != (byte)'1')
+            {
+                throw new System.IO.InvalidDataException("L2VMFRM1 signature is missing");
+            }
+
+            int vertCount = reader.ReadInt32();
+            int frameCount = reader.ReadInt32();
+            float sequenceRate = reader.ReadSingle();
+            long expected = 20L + (long)vertCount * frameCount * 12L;
+            if (vertCount <= 0 || frameCount <= 0 ||
+                !float.IsFinite(sequenceRate) || expected != bytes.Length)
+            {
+                throw new System.IO.InvalidDataException(
+                    "invalid VAT dimensions " + vertCount + "x" + frameCount +
+                    ", bytes=" + bytes.Length + ", expected=" + expected);
+            }
+
+            var pixels = new Color[vertCount * frameCount];
+            for (int frame = 0; frame < frameCount; frame++)
+            {
+                for (int vert = 0; vert < vertCount; vert++)
+                {
+                    pixels[frame * vertCount + vert] = new Color(
+                        reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), 1f);
+                }
+            }
+
+            string folder = L2EffectPackageRoots.MeshDestFolder + "/" + meshName + "_frames";
+            L2EffectImportUtil.EnsureFolder(folder);
+            string texturePath = folder + "/" + meshName + "_frame_positions.asset";
+            Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            if (texture == null || texture.width != vertCount || texture.height != frameCount)
+            {
+                texture = new Texture2D(
+                    vertCount, frameCount, TextureFormat.RGBAHalf, false, true);
+                texture.name = meshName + "_frame_positions";
+                AssetDatabase.CreateAsset(texture, texturePath);
+            }
+            texture.filterMode = FilterMode.Point;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            texture.SetPixels(pixels);
+            texture.Apply(false, false);
+            EditorUtility.SetDirty(texture);
+            AssetDatabase.SaveAssetIfDirty(texture);
+
+            Mesh baseMesh = AssetDatabase.LoadAssetAtPath<Mesh>(
+                L2EffectPackageRoots.MeshDestFolder + "/Map/" + meshName + ".asset");
+            if (baseMesh != null && baseMesh.vertexCount != vertCount)
+            {
+                throw new System.IO.InvalidDataException(
+                    "VAT wedge count " + vertCount + " != base mesh vertices " + baseMesh.vertexCount);
+            }
+
+            L2VertMeshFrameBank bank = AssetDatabase.LoadAssetAtPath<L2VertMeshFrameBank>(bankPath);
+            if (bank == null)
+            {
+                bank = ScriptableObject.CreateInstance<L2VertMeshFrameBank>();
+                AssetDatabase.CreateAsset(bank, bankPath);
+            }
+            bank.name = meshName + "_VertMeshFrameBank";
+            bank.sequenceName = meshName;
+            bank.frameCount = frameCount;
+            bank.vertCount = vertCount;
+            bank.sequenceRate = sequenceRate;
+            bank.framePositionTex = texture;
+            bank.baseMesh = baseMesh;
+            EditorUtility.SetDirty(bank);
+            AssetDatabase.SaveAssetIfDirty(bank);
+            Debug.Log(
+                "[L2EffectGenerator] VertMesh '" + meshName + "' VAT imported: frames=" +
+                frameCount + ", wedgeVerts=" + vertCount + ", rate=" + sequenceRate);
+            return bank;
+        }
+        catch (Exception ex)
+        {
+            Debug.LogWarning(
+                "[L2EffectGenerator] VertMesh VAT import failed for '" + meshName + "': " + ex.Message);
+            return null;
+        }
+    }
+
     static void ConfigureSprite(
         Material material,
         UcEmitterDefinition emitter)
     {
         SetFloat(material, "_SpawnMode", 3f);
         SetFloat(material, "_FullTlsShape", emitter.IsPolarShape ? 1f : 0f);
+        SetFloat(material, "_Refraction", emitter.Refraction);
+        SetFloat(material, "_RefrUScale", emitter.RefrUScale);
+        SetFloat(material, "_RefrVScale", emitter.RefrVScale);
         SetFloat(material, "_MotionMode", ResolveMotionMode(emitter));
         SetFloat(material, "_OrientationMode", ResolveOrientationMode(emitter.UseDirectionAs));
         SetFloat(material, "_PtvdMode", ResolvePtvdMode(emitter.GetVelocityDirectionFrom));
         SetFloat(material, "_SizeMode", emitter.UniformSize ? 0f : 1f);
         SetFloat(material, "_SpinMode", emitter.SpinParticles ? 1f : 0f);
         SetFloat(material, "_FlipbookMode", ResolveFlipbookMode(emitter));
+        SetFloat(material, "_AdditiveTextureAlphaMask",
+            L2EffectGeneratorAssetOverrides.NeedsAdditiveTextureAlphaMask(emitter) ? 1f : 0f);
         SetFloat(material, "_ColorFadeAlphaBlend",
             string.Equals(emitter.DrawStyle, "PTDS_AlphaBlend", StringComparison.OrdinalIgnoreCase)
                 ? 1f
@@ -370,7 +497,10 @@ public static class L2EffectGeneratorMaterialConfigurator
             SetFloat(material, "_TextureVSubdivisions", 4f);
             SetFloat(material, "_SubdivisionStart", 2f);
             SetFloat(material, "_SubdivisionEnd", 3f);
-            SetFloat(material, "_FlipbookMode", 0f);
+            // SpriteEmitter325 has the same StaticSubdivision=0, but Random mode
+            // ignores it. Static mode selects the white orb in cell 0. Do not
+            // "repair" the atlas UV: preserve random cells 2..3 instead.
+            SetFloat(material, "_FlipbookMode", 2f);
             SetFloat(material, "_StaticSubdivision", 0f);
         }
 
@@ -456,6 +586,14 @@ public static class L2EffectGeneratorMaterialConfigurator
                 src = BlendMode.One;
                 dst = BlendMode.One;
                 break;
+        }
+        if (emitter.Refraction > 0 && !IsMeshEmitter(emitter.ClassName) && !IsBeamEmitter(emitter.ClassName))
+        {
+            // Native RenderParticles skips the ordinary alpha draw for refraction.
+            // The fragment shader returns the disturbed opaque scene colour.
+            src = BlendMode.One;
+            dst = BlendMode.Zero;
+            zWrite = false;
         }
         SetFloat(material, "_SrcBlend", (float)src);
         SetFloat(material, "_DstBlend", (float)dst);
@@ -547,7 +685,7 @@ public static class L2EffectGeneratorMaterialConfigurator
         }
 
         int capacity = IsMeshEmitter(emitter.ClassName)
-            ? 6
+            ? 16
             : (IsBeamEmitter(emitter.ClassName) ? 3 : 4);
         // UParticleEmitter: ColorScale is skipped unless UseColorScale=True.
         // SpriteEmitter30 Aura dumps keys black→white→black + Repeats=100 without
@@ -589,6 +727,7 @@ public static class L2EffectGeneratorMaterialConfigurator
 
         int count = Math.Min(keys.Count, 5);
         SetFloat(material, "_UseSizeScale", emitter.UseSizeScale ? 1f : 0f);
+        SetFloat(material, "_UseRegularSizeScale", emitter.UseRegularSizeScale ? 1f : 0f);
         SetFloat(material, "_SizeScaleRepeats", emitter.SizeScaleRepeats);
         SetFloat(material, "_SizeScaleCount", count);
         SetFloat(material, "_SizeKeyCount", count);
@@ -921,7 +1060,9 @@ public static class L2EffectGeneratorMaterialConfigurator
     {
         start = emitter.SubdivisionStart;
         end = emitter.SubdivisionEnd;
-        if (L2EffectGeneratorAssetOverrides.TryCorrectFxMt0067Uv24Random(
+        if (L2EffectGeneratorAssetOverrides.TryCorrectFxMt0069Subdivision57(
+                emitter, ref start, ref end) ||
+            L2EffectGeneratorAssetOverrides.TryCorrectFxMt0067Uv24Random(
                 emitter, ref start, ref end) ||
             L2EffectGeneratorAssetOverrides.TryCorrectFxMt0005Subdivision68(
                 emitter, ref start, ref end) ||

@@ -22,6 +22,7 @@ Shader "L2/Maps/DeFire"
         _GlowModulate2X ("Glow Modulate2X", Float) = 2
         _GlowScale ("Glow Size", Range(0.5, 3)) = 1
         _RgbBoost ("RGB Boost", Range(0, 16)) = 1
+        _OpacityRatio ("Weather Range Visibility", Range(0, 1)) = 1
 
         [Toggle] _Billboard ("Face Camera (yaw only)", Float) = 1
     }
@@ -76,6 +77,7 @@ Shader "L2/Maps/DeFire"
                 float _GlowModulate2X;
                 float _GlowScale;
                 float _RgbBoost;
+                float _OpacityRatio;
                 float _Billboard;
             CBUFFER_END
 
@@ -125,8 +127,14 @@ Shader "L2/Maps/DeFire"
                     float toCameraLenSq = dot(toCamera, toCamera);
                     if (toCameraLenSq > 1e-8)
                         right = normalize(cross(worldUp, toCamera * rsqrt(toCameraLenSq)));
+                    // de_fire.prefab uses an XY Unity Quad, while the original
+                    // Default_Flame01 USX mesh is a YZ quad. One of the two width
+                    // terms is zero for these authored planes; supporting both
+                    // avoids collapsing the USX flame to a zero-width billboard.
+                    float sourceWidth = input.positionOS.x * scale.x
+                        + input.positionOS.z * scale.z;
                     worldPos = pivot
-                        + right * (input.positionOS.x * scale.x)
+                        + right * sourceWidth
                         + worldUp * (input.positionOS.y * scale.y);
                 }
 
@@ -169,6 +177,7 @@ Shader "L2/Maps/DeFire"
 
                 float3 rgb = flame.rgb + glowRgb * saturate(glowAlpha);
                 rgb *= L2Fx_D3d9EffectiveRgbBoost(_RgbBoost);
+                rgb *= _OpacityRatio;
                 return float4(saturate(rgb), 1.0);
             }
             ENDHLSL

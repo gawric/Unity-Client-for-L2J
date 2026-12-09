@@ -15,6 +15,7 @@ Shader "L2/World/TerrainBaseModulate2X"
         _Layer_7 ("Layer 7", 2D) = "white" {}
         _Layer_8 ("Layer 8", 2D) = "white" {}
         _Layer_9 ("Layer 9", 2D) = "white" {}
+        _Layer_10 ("Layer 10", 2D) = "white" {}
         [NoScaleOffset] _LayerMask_1 ("Mask 1 (AlphaMap)", 2D) = "black" {}
         [NoScaleOffset] _LayerMask_2 ("Mask 2 (AlphaMap)", 2D) = "black" {}
         [NoScaleOffset] _LayerMask_3 ("Mask 3 (AlphaMap)", 2D) = "black" {}
@@ -24,6 +25,7 @@ Shader "L2/World/TerrainBaseModulate2X"
         [NoScaleOffset] _LayerMask_7 ("Mask 7 (AlphaMap)", 2D) = "black" {}
         [NoScaleOffset] _LayerMask_8 ("Mask 8 (AlphaMap)", 2D) = "black" {}
         [NoScaleOffset] _LayerMask_9 ("Mask 9 (AlphaMap)", 2D) = "black" {}
+        [NoScaleOffset] _LayerMask_10 ("Mask 10 (AlphaMap)", 2D) = "black" {}
         [NoScaleOffset] _Splatmaps ("Splatmaps (array, slice i = layer i+1)", 2DArray) = "black" {}
         [Toggle] _Layer_1_Enabled ("Layer 1 Enabled", Float) = 1
         [Toggle] _Layer_2_Enabled ("Layer 2 Enabled", Float) = 1
@@ -34,6 +36,7 @@ Shader "L2/World/TerrainBaseModulate2X"
         [Toggle] _Layer_7_Enabled ("Layer 7 Enabled", Float) = 1
         [Toggle] _Layer_8_Enabled ("Layer 8 Enabled", Float) = 1
         [Toggle] _Layer_9_Enabled ("Layer 9 Enabled", Float) = 1
+        [Toggle] _Layer_10_Enabled ("Layer 10 Enabled", Float) = 1
         _Layer_0_UV ("Layer 0 UScale (TerrainInfo)", Vector) = (1, 1, 0, 0)
         _Layer_1_UV ("Layer 1 UScale", Vector) = (1, 1, 0, 0)
         _Layer_2_UV ("Layer 2 UScale", Vector) = (1, 1, 0, 0)
@@ -44,6 +47,9 @@ Shader "L2/World/TerrainBaseModulate2X"
         _Layer_7_UV ("Layer 7 UScale", Vector) = (1.5, 1.5, 0, 0)
         _Layer_8_UV ("Layer 8 UScale", Vector) = (1, 1, 0, 0)
         _Layer_9_UV ("Layer 9 UScale", Vector) = (1.5, 1.5, 0, 0)
+        _Layer_10_UV ("Layer 10 UScale", Vector) = (1, 1, 0, 0)
+        [NoScaleOffset] _L2SquareTerrainIntensity ("Square terrain sun masks", 2DArray) = "white" {}
+        _L2SquareTerrainIntensityOrigin ("Square terrain sun origin", Vector) = (0, 0, 128, 0)
         _L2WorldUvPerTileUu ("World UV tile (UU)", Float) = 128
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
         [HideInInspector] _BaseMap ("BaseMap", 2D) = "white" {}
@@ -65,6 +71,7 @@ Shader "L2/World/TerrainBaseModulate2X"
     TEXTURE2D(_Layer_7);
     TEXTURE2D(_Layer_8);
     TEXTURE2D(_Layer_9);
+    TEXTURE2D(_Layer_10);
     TEXTURE2D(_LayerMask_1);
     TEXTURE2D(_LayerMask_2);
     TEXTURE2D(_LayerMask_3);
@@ -74,6 +81,7 @@ Shader "L2/World/TerrainBaseModulate2X"
     TEXTURE2D(_LayerMask_7);
     TEXTURE2D(_LayerMask_8);
     TEXTURE2D(_LayerMask_9);
+    TEXTURE2D(_LayerMask_10);
 
     CBUFFER_START(UnityPerMaterial)
         float4 _Layer_0_ST;
@@ -86,6 +94,7 @@ Shader "L2/World/TerrainBaseModulate2X"
         float4 _Layer_7_ST;
         float4 _Layer_8_ST;
         float4 _Layer_9_ST;
+        float4 _Layer_10_ST;
         float4 _Layer_0_UV;
         float4 _Layer_1_UV;
         float4 _Layer_2_UV;
@@ -96,6 +105,7 @@ Shader "L2/World/TerrainBaseModulate2X"
         float4 _Layer_7_UV;
         float4 _Layer_8_UV;
         float4 _Layer_9_UV;
+        float4 _Layer_10_UV;
         float _Layer_1_Enabled;
         float _Layer_2_Enabled;
         float _Layer_3_Enabled;
@@ -105,6 +115,7 @@ Shader "L2/World/TerrainBaseModulate2X"
         float _Layer_7_Enabled;
         float _Layer_8_Enabled;
         float _Layer_9_Enabled;
+        float _Layer_10_Enabled;
         float _L2WorldUvPerTileUu;
         float _Cull;
     CBUFFER_END
@@ -292,6 +303,7 @@ Shader "L2/World/TerrainBaseModulate2X"
                 c += SAMPLE_TEXTURE2D(_Layer_7, sampler_Layer_0, uv);
                 c += SAMPLE_TEXTURE2D(_Layer_8, sampler_Layer_0, uv);
                 c += SAMPLE_TEXTURE2D(_Layer_9, sampler_Layer_0, uv);
+                c += SAMPLE_TEXTURE2D(_Layer_10, sampler_Layer_0, uv);
                 c += SAMPLE_TEXTURE2D(_LayerMask_1, sampler_Layer_0, uv);
                 c += SAMPLE_TEXTURE2D(_LayerMask_2, sampler_Layer_0, uv);
                 c += SAMPLE_TEXTURE2D(_LayerMask_3, sampler_Layer_0, uv);
@@ -301,6 +313,7 @@ Shader "L2/World/TerrainBaseModulate2X"
                 c += SAMPLE_TEXTURE2D(_LayerMask_7, sampler_Layer_0, uv);
                 c += SAMPLE_TEXTURE2D(_LayerMask_8, sampler_Layer_0, uv);
                 c += SAMPLE_TEXTURE2D(_LayerMask_9, sampler_Layer_0, uv);
+                c += SAMPLE_TEXTURE2D(_LayerMask_10, sampler_Layer_0, uv);
                 return c * 0;
             }
             ENDHLSL

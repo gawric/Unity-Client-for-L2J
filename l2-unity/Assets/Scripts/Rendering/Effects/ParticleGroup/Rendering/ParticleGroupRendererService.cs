@@ -124,8 +124,10 @@ public sealed class ParticleGroupRendererService
 
         for (int i = 0; i < _particles.Length; i++)
         {
-            if (_particles[i] != null)
-                _particles[i].gameObject.SetActive(false);
+            if (_particles[i] == null)
+                continue;
+            _particles[i].enabled = false;
+            _particles[i].gameObject.SetActive(false);
         }
     }
 

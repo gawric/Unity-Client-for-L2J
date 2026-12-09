@@ -314,6 +314,26 @@ public static class L2EffectMeshMaterialResolver
             binding.UseVertexColor = true;
         }
 
+        foreach (Match match in Regex.Matches(
+            text,
+            @"Materials\[(?<index>\d+)\]\s*=\s*\{\s*Material\s*=\s*Texture'(?<path>[^']+)'",
+            RegexOptions.IgnoreCase))
+        {
+            if (!int.TryParse(match.Groups["index"].Value, out int slotIndex) ||
+                !L2EffectImportUtil.TryParseRef(
+                    match.Groups["path"].Value, out _, out string textureName) ||
+                string.IsNullOrEmpty(textureName))
+            {
+                continue;
+            }
+
+            while (binding.DirectTextureSlots.Count <= slotIndex)
+            {
+                binding.DirectTextureSlots.Add(string.Empty);
+            }
+            binding.DirectTextureSlots[slotIndex] = textureName;
+        }
+
         foreach (Match match in MaterialSlotHint.Matches(text))
         {
             binding.SectionCount++;

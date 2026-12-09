@@ -20,11 +20,28 @@ public static class L2EffectPackageRoots
     public const string ExtraTextureDir = @"C:\Users\hh-soft\Pictures\test_umodel\SysTextures\essens";
     public const string ExtraSysTexturesDir = @"C:\Users\hh-soft\Pictures\test_umodel\SysTextures";
 
+    static string ProjectRoot()
+    {
+        return Directory.GetParent(Application.dataPath)!.FullName;
+    }
+
+    public static string ProjectMeshPackageDir()
+    {
+        return Path.Combine(ProjectRoot(), "SourcePackages", "Meshes");
+    }
+
+    public static string ProjectTexturePackageDir()
+    {
+        return Path.Combine(ProjectRoot(), "SourcePackages", "Textures");
+    }
+
     public static string FindUModelExe()
     {
         string root = ViewerProjectRoot();
         string[] candidates =
         {
+            Path.Combine(ProjectRoot(), "Tools", "UModel", "umodel_64.exe"),
+            Path.Combine(ProjectRoot(), "Tools", "UModel", "umodel.exe"),
             Path.Combine(root, "Tools", "UModel", "umodel_64.exe"),
             Path.Combine(root, "Tools", "UModel", "umodel.exe")
         };
@@ -74,10 +91,9 @@ public static class L2EffectPackageRoots
 
     public static string ExtractRoot()
     {
-        string dir = Path.Combine(
-            Directory.GetParent(Application.dataPath)!.FullName,
-            "Temp",
-            "L2ViewerExtract");
+        // Unity clears Temp on startup. Keep extracted source packages outside
+        // both Temp and Assets so batch imports can find them after relaunch.
+        string dir = Path.Combine(ProjectRoot(), "SourcePackages", "L2ViewerExtract");
         Directory.CreateDirectory(dir);
         return dir;
     }
@@ -105,6 +121,7 @@ public static class L2EffectPackageRoots
 
     public static IEnumerable<string> TextureSearchRoots()
     {
+        yield return ProjectTexturePackageDir();
         yield return ViewerDataDir();
         yield return Path.Combine(ViewerDataDir(), "Textures");
         yield return ExtraSysTexturesDir;
@@ -113,6 +130,7 @@ public static class L2EffectPackageRoots
 
     public static IEnumerable<string> MeshPackageDirs()
     {
+        yield return ProjectMeshPackageDir();
         yield return Path.Combine(ViewerDataDir(), "Meshes");
         yield return ExtraMeshDir;
         yield return Path.Combine(ViewerDataDir(), "Textures");
@@ -121,6 +139,7 @@ public static class L2EffectPackageRoots
 
     public static IEnumerable<string> TexturePackageDirs()
     {
+        yield return ProjectTexturePackageDir();
         yield return Path.Combine(ViewerDataDir(), "Textures");
         yield return ExtraTextureDir;
         yield return ExtraSysTexturesDir;

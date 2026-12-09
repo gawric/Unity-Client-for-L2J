@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -38,6 +39,16 @@ public static class L2StaticMeshVertexDatabase
             return DecodeVectors(normals, vertexCount, false);
         }
 
+        public Vector3[] DecodeRawPositions()
+        {
+            return DecodeRaw(positions, vertexCount);
+        }
+
+        public Vector3[] DecodeRawNormals()
+        {
+            return DecodeRaw(normals, vertexCount);
+        }
+
         public Vector2[] DecodeUv0()
         {
             byte[] bytes = Convert.FromBase64String(uv0 ?? "");
@@ -53,6 +64,106 @@ public static class L2StaticMeshVertexDatabase
             }
             return result;
         }
+
+        public int LightingVertexCount
+        {
+            get { return lightingVertexCount > 0 && lightingVertexCount <= vertexCount
+                ? lightingVertexCount : vertexCount; }
+        }
+
+        /// <summary>
+        /// Maps high-detail render wedges to the second-index-stream vertices used
+        /// by StaticMeshInstance colors and ActorStaticLight masks. Appended wedges
+        /// are accepted only when position, normal and UV all match exactly.
+        /// </summary>
+        public int[] CreateLightingRemap()
+        {
+            int lightingCount = LightingVertexCount;
+            var remap = new int[vertexCount];
+            for (int i = 0; i < vertexCount; i++)
+                remap[i] = i < lightingCount ? i : -1;
+            if (lightingCount == vertexCount)
+                return remap;
+
+            Vector3[] positions = DecodeRawPositions();
+            Vector3[] normals = DecodeRawNormals();
+            Vector2[] uv = DecodeUv0();
+            if (positions.Length != vertexCount || normals.Length != vertexCount
+                || uv.Length != vertexCount)
+                return null;
+
+            var lightingVertices = new Dictionary<VertexKey, int>();
+            for (int i = 0; i < lightingCount; i++)
+            {
+                var key = new VertexKey(positions[i], normals[i], uv[i]);
+                if (!lightingVertices.ContainsKey(key))
+                    lightingVertices.Add(key, i);
+            }
+            for (int i = lightingCount; i < vertexCount; i++)
+            {
+                var key = new VertexKey(positions[i], normals[i], uv[i]);
+                if (!lightingVertices.TryGetValue(key, out int sourceVertex))
+                    return null;
+                remap[i] = sourceVertex;
+            }
+            return remap;
+        }
+
+        /// <summary>
+        /// Selects the native stream layout per actor. Most instances store colors
+        /// and masks for every render vertex; only a reduced stream uses the
+        /// second-index-stream remap. Never reject the full-size layout merely
+        /// because the same mesh also exposes a reduced lighting topology.
+        /// </summary>
+        public int[] CreateLightingRemap(int streamCount)
+        {
+            if (streamCount == vertexCount)
+            {
+                var identity = new int[vertexCount];
+                for (int i = 0; i < identity.Length; i++)
+                    identity[i] = i;
+                return identity;
+            }
+            return streamCount == LightingVertexCount ? CreateLightingRemap() : null;
+        }
+
+        public int lightingVertexCount;
+
+        readonly struct VertexKey : IEquatable<VertexKey>
+        {
+            readonly Vector3 position;
+            readonly Vector3 normal;
+            readonly Vector2 uv;
+
+            public VertexKey(Vector3 position, Vector3 normal, Vector2 uv)
+            {
+                this.position = position;
+                this.normal = normal;
+                this.uv = uv;
+            }
+
+            public bool Equals(VertexKey other)
+            {
+                return position.Equals(other.position)
+                    && normal.Equals(other.normal)
+                    && uv.Equals(other.uv);
+            }
+
+            public override bool Equals(object obj)
+            {
+                return obj is VertexKey other && Equals(other);
+            }
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = position.GetHashCode();
+                    hash = hash * 397 ^ normal.GetHashCode();
+                    return hash * 397 ^ uv.GetHashCode();
+                }
+            }
+        }
     }
 
     public static MapData Parse(TextAsset asset)
@@ -63,6 +174,25 @@ public static class L2StaticMeshVertexDatabase
         if (data == null || data.meshes == null)
             throw new InvalidOperationException("Invalid static-mesh vertex database: " + asset.name);
         return data;
+    }
+
+    static Vector3[] DecodeRaw(string encoded, int count)
+    {
+        byte[] bytes = Convert.FromBase64String(encoded ?? "");
+        if (bytes.Length != count * 12)
+            throw new InvalidOperationException(
+                "Static-mesh vector buffer has " + bytes.Length + " bytes; expected " + (count * 12) + ".");
+
+        var result = new Vector3[count];
+        for (int i = 0; i < count; i++)
+        {
+            int p = i * 12;
+            result[i] = new Vector3(
+                ReadSingleLittleEndian(bytes, p),
+                ReadSingleLittleEndian(bytes, p + 4),
+                ReadSingleLittleEndian(bytes, p + 8));
+        }
+        return result;
     }
 
     static Vector3[] DecodeVectors(string encoded, int count, bool position)

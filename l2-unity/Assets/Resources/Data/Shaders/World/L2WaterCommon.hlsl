@@ -14,13 +14,96 @@ TEXTURE2D(_WaterMap);
 SAMPLER(sampler_WaterMap);
 TEXTURE2D(_DetailMap);
 SAMPLER(sampler_DetailMap);
+TEXTURE2D(_BaseMap);
+SAMPLER(sampler_BaseMap);
+TEXTURE2D_ARRAY(_AnimNextFrames);
+SAMPLER(sampler_AnimNextFrames);
 
 CBUFFER_START(UnityPerMaterial)
     float4 _WaterMap_ST;
     float4 _DetailMap_ST;
+    float4 _BaseMap_ST;
+    float4 _L2PanVector;
+    float _L2UseTexPanner;
+    float _L2Opacity;
+    float _L2ZWrite;
+    float _L2HasSunMask;
+    float _L2HasInstance;
+    float _L2SunAffect;
+    float _L2UnlitFallback;
+    float _L2RejectedSunInstance;
+    float _L2ActorDiffuse;
+    float4 _L2ActorDiffuseColor;
+    float _L2InstanceColor;
     float _Cull;
     float _Cutoff;
+    float _AnimNextFrameCount;
+    float _AnimNextFrameRate;
+    float _AnimNextOneTime;
+    float _L2AdditiveFog;
 CBUFFER_END
+
+// UTexture.AnimNext: discrete root-first frames, never mesh deformation or UV pan.
+int L2_WaterAnimNextFrame(float timeSeconds)
+{
+    int count = max(1, (int)floor(_AnimNextFrameCount + 0.5));
+    int tick = (int)floor(max(0.0, timeSeconds) * max(0.0, _AnimNextFrameRate));
+    if (_AnimNextOneTime > 0.5)
+        return clamp(tick, 0, count - 1);
+    return ((tick % count) + count) % count;
+}
+
+half4 L2_WaterStaticSample(float2 uv, float timeSeconds)
+{
+    if (_AnimNextFrameCount > 1.5 && _AnimNextFrameRate > 0.0)
+    {
+        return SAMPLE_TEXTURE2D_ARRAY(
+            _AnimNextFrames, sampler_AnimNextFrames, uv,
+            L2_WaterAnimNextFrame(timeSeconds));
+    }
+    return SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, uv);
+}
+
+float3 L2_WaterStaticFog(float3 rgb, float viewAbsZ)
+{
+    if (_L2AdditiveFog <= 0.5)
+        return L2_LinearFog(rgb, viewAbsZ);
+    if (_L2FogEnable > 0.5)
+    {
+        float fogEnd = _L2FogEnd > 0.0 ? _L2FogEnd : (12288.0 / 52.5);
+        float fogScale = _L2FogScale > 0.0 ? _L2FogScale : (52.5 / 8192.0);
+        rgb *= saturate((fogEnd - viewAbsZ) * fogScale);
+    }
+    return rgb;
+}
+
+// Same actor Color0 branches as L2StaticMeshModulate2X. The masks remain
+// per-vertex: water is not switched to the unrelated BSP ambient just because
+// its surface is transparent. TexPanner changes UV, not time-of-day lighting.
+float3 L2_WaterStaticColor0(float3 vertexColor, float3 sun)
+{
+    float3 ambient = L2_OrWhite(_L2StaticMeshAmbient.rgb);
+    if (_L2RejectedSunInstance > 0.5)
+        return ambient * 0.5;
+    if (_L2UnlitFallback > 0.5)
+        return float3(0.5, 0.5, 0.5);
+    if (_L2HasSunMask > 0.5)
+    {
+        float3 localBase = _L2InstanceColor > 0.5 ? vertexColor : float3(0, 0, 0);
+        return saturate(localBase + ambient * 0.5 + sun);
+    }
+    if (_L2InstanceColor > 0.5)
+        return vertexColor;
+    if (_L2ActorDiffuse > 0.5)
+        return _L2ActorDiffuseColor.rgb;
+    if (_L2HasInstance <= 0.5)
+    {
+        return _L2SunAffect > 0.5
+            ? L2_StaticMeshColor0(float3(0, 0, 0), ambient)
+            : float3(0, 0, 0);
+    }
+    return saturate(vertexColor * ambient * 0.5);
+}
 
 #define L2_WATER_PI 3.14159265
 #define L2_WATER_TAU 6.28318530

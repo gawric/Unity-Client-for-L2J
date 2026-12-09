@@ -108,7 +108,11 @@ public class PlayerEntity : Entity
     protected override void OnHit(bool criticalHit)
     {
         base.OnHit(criticalHit);
-        _characterAnimationAudioHandler.PlaySound(CharacterSoundEvent.Dmg);
+        // Only the human-derived rigs ship a CharacterAnimationAudioHandler
+        // (MFighter/MMagic/FDarkElf...). Elf, Orc and Shaman rigs are built from
+        // FBX without it, so this used to NRE on the first hit taken.
+        if (_characterAnimationAudioHandler != null)
+            _characterAnimationAudioHandler.PlaySound(CharacterSoundEvent.Dmg);
     }
 
 
@@ -116,7 +120,9 @@ public class PlayerEntity : Entity
     public override float UpdateMAtkSpeed(int mAtkSpd)
     {
         float converted = base.UpdateMAtkSpeed(mAtkSpd);
-        PlayerAnimationController.Instance.SetMAtkSpd(converted);
+        PlayerAnimationController animation = PlayerAnimationController.Instance;
+        if (animation != null)
+            animation.SetMAtkSpd(converted);
 
         return converted;
     }
@@ -124,7 +130,9 @@ public class PlayerEntity : Entity
     public override float UpdatePAtkSpeed(int pAtkSpd)
     {
         float converted = base.UpdatePAtkSpeed(pAtkSpd);
-        PlayerAnimationController.Instance.SetPAtkSpd(converted);
+        PlayerAnimationController animation = PlayerAnimationController.Instance;
+        if (animation != null)
+            animation.SetPAtkSpd(converted);
 
         return converted;
     }
@@ -142,7 +150,9 @@ public class PlayerEntity : Entity
         if (pAtkSpd == 0) return;
          float timeAtck = CalcBaseParam.CalculateTimeL2j(pAtkSpd);
          float speedAnim = CalcBaseParam.GetAnimatedSpeed(pAtkSpd, timeAtck);
-         PlayerAnimationController.Instance.SetPAtkSpeed(speedAnim);
+         PlayerAnimationController animation = PlayerAnimationController.Instance;
+         if (animation != null)
+            animation.SetPAtkSpeed(speedAnim);
     }
 
 
@@ -157,7 +167,9 @@ public class PlayerEntity : Entity
             serverValue, 
             _gear.IsTwoHandedEquipped());
 
-        PlayerAnimationController.Instance.SetRunSpeed(anim_converted);
+        PlayerAnimationController animation = PlayerAnimationController.Instance;
+        if (animation != null)
+            animation.SetRunSpeed(anim_converted);
         IncomingPacketActions.Player.UpdateRunSpeed(converted);
         _lastServerRunSpeed = serverValue;
         return converted;
@@ -167,7 +179,9 @@ public class PlayerEntity : Entity
     {
         PlayerAppearance playerApperance = (PlayerAppearance)_appearance;
         float anim_converted = CharTemplateRegistry.GetRunSpeed(playerApperance.BaseClass, playerApperance.Sex, _lastServerRunSpeed, _gear.IsTwoHandedEquipped());
-        PlayerAnimationController.Instance.SetRunSpeed(anim_converted);
+        PlayerAnimationController animation = PlayerAnimationController.Instance;
+        if (animation != null)
+            animation.SetRunSpeed(anim_converted);
     }
 
     public override float UpdateWalkSpeed(float serverValue)
@@ -175,8 +189,9 @@ public class PlayerEntity : Entity
         float converted = base.UpdateWalkSpeed(serverValue);
         PlayerAppearance playerApperance = (PlayerAppearance)_appearance;
         float anim_converted = CharTemplateRegistry.GetWalkSpeed(playerApperance.BaseClass, playerApperance.Sex, serverValue, _gear.IsTwoHandedEquipped());
-        PlayerAnimationController.Instance.SetWalkSpeed(anim_converted);
-        //PlayerAnimationController.Instance.SetWalkSpeed(0.45f);
+        PlayerAnimationController animation = PlayerAnimationController.Instance;
+        if (animation != null)
+            animation.SetWalkSpeed(anim_converted);
         IncomingPacketActions.Player.UpdateWalkSpeed(converted);
 
         return converted;

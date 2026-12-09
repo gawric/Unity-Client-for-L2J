@@ -17,6 +17,7 @@ Shader "L2/Maps/DeFireHaze"
         _HazeScale ("Haze Size vs Flame", Range(0.5, 8)) = 3.2
         _HazeRefSize ("Wall-torch Height (m)", Range(0.25, 8)) = 1.75
         _RgbBoost ("RGB Boost", Range(0, 16)) = 1
+        _OpacityRatio ("Weather Range Visibility", Range(0, 1)) = 1
         _WallOccludeStart ("Ignore Nearby Occluders (m)", Range(0.1, 8)) = 2
         _WallOccludeEnd ("Hide Behind Walls (m)", Range(0.2, 16)) = 4.5
         [Toggle] _Billboard ("Camera Billboard", Float) = 1
@@ -64,6 +65,7 @@ Shader "L2/Maps/DeFireHaze"
                 float _HazeScale;
                 float _HazeRefSize;
                 float _RgbBoost;
+                float _OpacityRatio;
                 float _WallOccludeStart;
                 float _WallOccludeEnd;
                 float _Billboard;
@@ -101,7 +103,7 @@ Shader "L2/Maps/DeFireHaze"
                 // 3.2x is the wall-torch look (height ~1.75m → ~5.5m disc).
                 // The same ratio on a 5.7m brazier is an 18m camera-facing
                 // disc and fills the view. Keep the extra as a world pad.
-                float flameSize = max(scale.x, scale.y);
+                float flameSize = max(scale.x, max(scale.y, scale.z));
                 float ratio = max(_HazeScale, 0.001);
                 float refSize = max(_HazeRefSize, 0.001);
                 float pad = min(flameSize, refSize) * max(ratio - 1.0, 0.0);
@@ -117,8 +119,11 @@ Shader "L2/Maps/DeFireHaze"
                 {
                     float3 camRight = normalize(GetViewToWorldMatrix()._m00_m10_m20);
                     float3 camUp = normalize(GetViewToWorldMatrix()._m01_m11_m21);
+                    // Support both the XY prefab quad and the original YZ USX quad.
+                    float sourceWidth = input.positionOS.x * hazeSize
+                        + input.positionOS.z * hazeSize;
                     worldPos = pivot
-                        + camRight * (input.positionOS.x * hazeSize)
+                        + camRight * sourceWidth
                         + camUp * (input.positionOS.y * hazeSize);
                 }
 
@@ -146,6 +151,7 @@ Shader "L2/Maps/DeFireHaze"
                 float4 color = tex * _Color;
                 color.rgb *= L2Fx_D3d9EffectiveRgbBoost(_RgbBoost);
                 color.rgb *= DeFireHazeWallVisibility(input.positionCS);
+                color.rgb *= _OpacityRatio;
                 return float4(saturate(color.rgb), color.a);
             }
             ENDHLSL

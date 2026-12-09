@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using UnityEngine;
 
 public static class EntitySpawnShared
@@ -52,7 +52,8 @@ public static class EntitySpawnShared
             Identity = identity,
             Npcgrp = npcgrp,
             NpcName = npcName,
-            Prefab = prefab
+            Prefab = prefab,
+            Materials = models.GetNpcMaterials(npcgrp)
         };
         return true;
     }
@@ -79,7 +80,8 @@ public static class EntitySpawnShared
     public static GameObject AcquireNpcGameObject(
         ObjectPoolManager pool,
         GameObject prefab,
-        EntityIdentity identity)
+        EntityIdentity identity,
+        Material[] materials)
     {
         if (prefab == null)
             return null;
@@ -101,6 +103,7 @@ public static class EntitySpawnShared
             if (pooled != null)
             {
                 ApplyGroundedTransform(pooled, grounded, identity.Heading);
+                ApplyNpcMaterials(pooled, prefab, materials);
                 return pooled;
             }
         }
@@ -111,11 +114,62 @@ public static class EntitySpawnShared
 
         GameObject npcGo = Object.Instantiate(prefab, grounded, identity.Heading);
         ApplyGroundedTransform(npcGo, grounded, identity.Heading);
+        ApplyNpcMaterials(npcGo, prefab, materials);
 
         if (prefabWasActive)
             prefab.SetActive(true);
 
         return npcGo;
+    }
+
+    public static void ApplyNpcMaterials(GameObject instance, GameObject prefab, Material[] materials)
+    {
+        if (instance == null || prefab == null || materials == null)
+            return;
+
+        SkinnedMeshRenderer[] renderers = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        SkinnedMeshRenderer[] prefabRenderers = prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+        int fallback = -1;
+        int fallbackSlots = -1;
+        bool assigned = false;
+        for (int r = 0; r < renderers.Length; r++)
+        {
+            SkinnedMeshRenderer renderer = renderers[r];
+            if (renderer == null)
+                continue;
+            Material[] baseline = r < prefabRenderers.Length && prefabRenderers[r] != null
+                ? prefabRenderers[r].sharedMaterials
+                : renderer.sharedMaterials;
+            int slotCount = baseline != null ? baseline.Length : 0;
+            if (slotCount > fallbackSlots)
+            {
+                fallback = r;
+                fallbackSlots = slotCount;
+            }
+            if (slotCount >= materials.Length && ApplyNpcMaterialSlots(renderer, baseline, materials))
+                assigned = true;
+        }
+
+        if (!assigned && fallback >= 0)
+        {
+            Material[] baseline = fallback < prefabRenderers.Length && prefabRenderers[fallback] != null
+                ? prefabRenderers[fallback].sharedMaterials
+                : renderers[fallback].sharedMaterials;
+            ApplyNpcMaterialSlots(renderers[fallback], baseline, materials);
+        }
+    }
+
+    static bool ApplyNpcMaterialSlots(SkinnedMeshRenderer renderer, Material[] baseline, Material[] materials)
+    {
+        if (renderer == null || baseline == null || baseline.Length == 0 || materials.Length == 0)
+            return false;
+
+        int count = baseline.Length < materials.Length ? baseline.Length : materials.Length;
+        Material[] next = new Material[baseline.Length];
+        for (int i = 0; i < baseline.Length; i++)
+            next[i] = i < count && materials[i] != null ? materials[i] : baseline[i];
+        renderer.sharedMaterials = next;
+        return count > 0;
     }
 
     public static void Place(GameObject go, Transform parent, Vector3 position, Quaternion rotation, string name)

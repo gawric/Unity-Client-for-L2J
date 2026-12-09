@@ -19,7 +19,7 @@ public static class L2EffectGeneratorPskMesh
         public long DataStart;
     }
 
-    public static Mesh Load(string path, Mesh dest = null)
+    public static Mesh Load(string path, Mesh dest = null, bool normalizeGroundPlane = true)
     {
         byte[] bytes = File.ReadAllBytes(path);
         var chunks = ReadChunks(bytes);
@@ -95,8 +95,11 @@ public static class L2EffectGeneratorPskMesh
             tris.Add(b);
         }
 
-        FlattenGroundPlaneOntoXz(meshVerts);
-        RecenterGroundRingOnYAxis(meshVerts);
+        if (normalizeGroundPlane)
+        {
+            FlattenGroundPlaneOntoXz(meshVerts);
+            RecenterGroundRingOnYAxis(meshVerts);
+        }
 
         Mesh mesh = dest != null ? dest : new Mesh();
         if (dest != null)

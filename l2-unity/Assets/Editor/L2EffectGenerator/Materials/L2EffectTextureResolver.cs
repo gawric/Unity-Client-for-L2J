@@ -6,13 +6,81 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// Resolves emitter textures: UC Texture=, then mesh Materials[] for MeshEmitter, then FBX/sidecar.
+/// Resolves emitter textures: CustomMaterials[], UC Texture=, mesh Materials[], then FBX/sidecar.
 /// </summary>
 public static class L2EffectTextureResolver
 {
+    static List<Texture2D> ResolveCustomMaterials(UcEmitterDefinition emitter)
+    {
+        var result = new List<Texture2D>();
+        if (emitter == null || emitter.CustomMaterials == null)
+        {
+            return result;
+        }
+
+        bool hasOverrides = false;
+        for (int i = 0; i < emitter.CustomMaterials.Count; i++)
+        {
+            if (!string.IsNullOrWhiteSpace(emitter.CustomMaterials[i]))
+            {
+                hasOverrides = true;
+                break;
+            }
+        }
+        if (!hasOverrides)
+        {
+            return result;
+        }
+
+        // Unreal uses CustomMaterials only for the slots it explicitly overrides.
+        // Retain the StaticMesh material for null slots and for remaining submeshes.
+        List<Texture2D> fromMesh = null;
+        if (L2EffectGeneratorMaterialConfigurator.IsMeshEmitter(emitter.ClassName) &&
+            !string.IsNullOrWhiteSpace(emitter.StaticMeshReference))
+        {
+            fromMesh = ResolveFromMeshPackage(emitter.StaticMeshReference);
+        }
+
+        int count = Math.Max(emitter.CustomMaterials.Count, fromMesh == null ? 0 : fromMesh.Count);
+        for (int i = 0; i < count; i++)
+        {
+            string reference = i < emitter.CustomMaterials.Count
+                ? emitter.CustomMaterials[i]
+                : null;
+            Texture2D texture = null;
+            if (!string.IsNullOrWhiteSpace(reference))
+            {
+                texture = FindByUcName(ObjectName(reference)) ??
+                          L2EffectGeneratorViewerImport.TryImportTexture(reference);
+                if (texture == null)
+                {
+                    Debug.LogWarning("[L2EffectGenerator] " + emitter.EmitterName +
+                        ": CustomMaterials[" + i + "] '" + reference + "' not found");
+                }
+            }
+            if (texture == null && fromMesh != null && fromMesh.Count > 0)
+            {
+                texture = fromMesh[Math.Min(i, fromMesh.Count - 1)];
+            }
+            result.Add(texture);
+        }
+
+        while (result.Count > 0 && result[result.Count - 1] == null)
+        {
+            result.RemoveAt(result.Count - 1);
+        }
+        return result;
+    }
+
     public static List<Texture2D> Resolve(UcEmitterDefinition emitter, Mesh slotMesh)
     {
         var result = new List<Texture2D>();
+        List<Texture2D> customMaterials = ResolveCustomMaterials(emitter);
+        if (customMaterials.Count > 0)
+        {
+            return customMaterials;
+        }
+
         string[] meshOverrideNames;
         if (emitter != null &&
             L2EffectGeneratorAssetOverrides.TryGetTexturesForStaticMesh(
@@ -95,12 +163,25 @@ public static class L2EffectTextureResolver
         var result = new List<Texture2D>();
         L2EffectMeshPackageBinding binding =
             L2EffectMeshMaterialResolver.Ensure(staticMeshReference);
-        for (int i = 0; i < binding.TextureNames.Count; i++)
+        bool preserveSlotOrder = binding.DirectTextureSlots.Count > 0;
+        List<string> names = preserveSlotOrder
+            ? binding.DirectTextureSlots
+            : binding.TextureNames;
+        for (int i = 0; i < names.Count; i++)
         {
-            string name = binding.TextureNames[i];
-            Texture2D texture = FindByUcName(name) ??
-                                L2EffectGeneratorViewerImport.TryImportTexture(name);
-            AddUnique(result, texture);
+            string name = names[i];
+            Texture2D texture = string.IsNullOrEmpty(name)
+                ? null
+                : FindByUcName(name) ?? L2EffectGeneratorViewerImport.TryImportTexture(name);
+            if (preserveSlotOrder)
+            {
+                // Empty and duplicate slots still occupy their original index.
+                result.Add(texture);
+            }
+            else
+            {
+                AddUnique(result, texture);
+            }
         }
 
         return result;

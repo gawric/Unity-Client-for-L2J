@@ -1,11 +1,11 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Extra terrain draws after the opaque base: one DrawMesh per enabled
-/// _Layer_1..9. Submitted from L2TerrainOverlayRenderPass (AfterRenderingOpaques).
+/// _Layer_1..10. Submitted from L2TerrainOverlayRenderPass (AfterRenderingOpaques).
 /// </summary>
 [DisallowMultipleComponent]
 [ExecuteAlways]
@@ -15,7 +15,7 @@ public sealed class L2TerrainLayerStack : MonoBehaviour
     public const string BaseShaderName = "L2/World/TerrainBaseModulate2X";
     public const string LayerShaderName = "L2/World/TerrainLayerModulate2X";
     public const int FirstOverlay = 1;
-    public const int LastOverlay = 9;
+    public const int LastOverlay = 10;
 
     static readonly int LayerTexId = Shader.PropertyToID("_LayerTex");
     static readonly int LayerMaskId = Shader.PropertyToID("_LayerMask");
@@ -348,6 +348,11 @@ public sealed class L2TerrainLayerStack : MonoBehaviour
                 mat.SetVector(LayerUvId, new Vector4(1f, 1f, 0f, 0f));
             mat.SetFloat(WorldUvId, worldUv);
             mat.SetFloat(CullId, cull);
+            mat.SetTexture("_L2SquareTerrainIntensity", ReadTex(src, "_L2SquareTerrainIntensity"));
+            if (src.HasProperty("_L2SquareTerrainIntensityOrigin"))
+                mat.SetVector("_L2SquareTerrainIntensityOrigin", src.GetVector("_L2SquareTerrainIntensityOrigin"));
+            else
+                mat.SetVector("_L2SquareTerrainIntensityOrigin", Vector4.zero);
             mat.enableInstancing = false;
             _active[layer] = true;
         }

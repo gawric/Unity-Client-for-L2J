@@ -11,9 +11,11 @@ Shader "L2/World/TerrainLayerModulate2X"
     {
         _LayerTex ("Layer (t0 color)", 2D) = "white" {}
         [NoScaleOffset] _LayerMask ("Layer mask (t1, this layer AlphaMap)", 2D) = "black" {}
-        _LayerIndex ("Layer Index (1-9, RenderDoc)", Float) = 1
+        _LayerIndex ("Layer Index (1-10, RenderDoc)", Float) = 1
         _SplatSlice ("Splat slice (layerIndex - 1)", Float) = 0
         _LayerUV ("Layer UScale (TerrainInfo)", Vector) = (1, 1, 0, 0)
+        [NoScaleOffset] _L2SquareTerrainIntensity ("Square terrain sun masks", 2DArray) = "white" {}
+        _L2SquareTerrainIntensityOrigin ("Square terrain sun origin", Vector) = (0, 0, 128, 0)
         _L2WorldUvPerTileUu ("World UV tile (UU)", Float) = 128
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }

@@ -2,7 +2,7 @@
 #define L2_MODULATE2X_LIGHTING_INCLUDED
 
 // D3D9 FF: saturate(tex * Color0 * 2), then linear fog.
-// Buildings: Color0 = vertex * (ambient>>1). Unchanged here.
+// Buildings: Color0 = local-light vertex + (StaticMeshAmbient >> 1).
 // Terrain Color0 (UTerrainSector::SetIntensityMap):
 //   (TerrainAmbient>>1) + HSVTerrainSunLight * 0.5 * (intensityByte/255)
 // Vertex paint on L2 terrain is 0; Unity default white is ignored.
@@ -68,8 +68,8 @@ float3 L2_StaticMeshMaskedSun(float packedByte01, float3 worldNormal)
     return (add0 + add1) * (1.0 / 255.0);
 }
 
-// Trees use the same directional sun as static meshes, with every slot visible.
-// Original foliage does not read the eight ActorStaticLight mask bits.
+// Special unmasked foliage only. Map trees with ActorStaticLight data must use
+// L2_StaticMeshMaskedSun so the exported per-vertex shadow slots are preserved.
 float3 L2_StaticMeshDirectSun(float3 worldNormal)
 {
     return L2_StaticMeshMaskedSun(1.0, worldNormal);

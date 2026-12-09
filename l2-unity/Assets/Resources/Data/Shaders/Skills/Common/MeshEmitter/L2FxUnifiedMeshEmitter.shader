@@ -3,6 +3,10 @@ Shader "L2/Effects/MeshEmitter"
     Properties
     {
         _MainTex ("Texture", 2D) = "white" {}
+        [NoScaleOffset] _AnimNextFrames ("UTexture.AnimNext Frames", 2DArray) = "" {}
+        _AnimNextFrameCount ("AnimNext Frame Count", Float) = 0
+        _AnimNextFrameRate ("AnimNext Frame Rate", Float) = 0
+        [Toggle] _AnimNextOneTime ("AnimNext One-Time Clamp", Float) = 0
         // Empty default: do not use "white". Unity would bind UnityWhite (sRGB) on t1
         // even when the material leaves this slot empty.
         _SecondTex ("Second Texture (D3D9 t1)", 2D) = "" {}
@@ -103,6 +107,7 @@ Shader "L2/Effects/MeshEmitter"
         _ColorMulMin ("ColorMultiplier Min RGB", Vector) = (1, 1, 1, 0)
         _ColorMulMax ("ColorMultiplier Max RGB", Vector) = (1, 1, 1, 0)
         _ColorScaleRepeats ("ColorScale Repeats", Float) = 0
+        _ColorScaleCount ("ColorScale Key Count", Float) = 1
         _ColorKey0 ("Color Key 0", Color) = (1, 1, 1, 1)
         _ColorKey1Time ("Color Key 1 Time", Float) = 1
         _ColorKey1 ("Color Key 1", Color) = (1, 1, 1, 1)
@@ -114,12 +119,34 @@ Shader "L2/Effects/MeshEmitter"
         _ColorKey4 ("Color Key 4", Color) = (1, 1, 1, 1)
         _ColorKey5Time ("Color Key 5 Time", Float) = 1
         _ColorKey5 ("Color Key 5", Color) = (1, 1, 1, 1)
+        _ColorKey6Time ("Color Key 6 Time", Float) = 1
+        _ColorKey6 ("Color Key 6", Color) = (1, 1, 1, 1)
+        _ColorKey7Time ("Color Key 7 Time", Float) = 1
+        _ColorKey7 ("Color Key 7", Color) = (1, 1, 1, 1)
+        _ColorKey8Time ("Color Key 8 Time", Float) = 1
+        _ColorKey8 ("Color Key 8", Color) = (1, 1, 1, 1)
+        _ColorKey9Time ("Color Key 9 Time", Float) = 1
+        _ColorKey9 ("Color Key 9", Color) = (1, 1, 1, 1)
+        _ColorKey10Time ("Color Key 10 Time", Float) = 1
+        _ColorKey10 ("Color Key 10", Color) = (1, 1, 1, 1)
+        _ColorKey11Time ("Color Key 11 Time", Float) = 1
+        _ColorKey11 ("Color Key 11", Color) = (1, 1, 1, 1)
+        _ColorKey12Time ("Color Key 12 Time", Float) = 1
+        _ColorKey12 ("Color Key 12", Color) = (1, 1, 1, 1)
+        _ColorKey13Time ("Color Key 13 Time", Float) = 1
+        _ColorKey13 ("Color Key 13", Color) = (1, 1, 1, 1)
+        _ColorKey14Time ("Color Key 14 Time", Float) = 1
+        _ColorKey14 ("Color Key 14", Color) = (1, 1, 1, 1)
+        _ColorKey15Time ("Color Key 15 Time", Float) = 1
+        _ColorKey15 ("Color Key 15", Color) = (1, 1, 1, 1)
         [Toggle] _FadeIn ("FadeIn", Float) = 0
         _FadeInEndTime ("FadeIn End Time", Float) = 0
         [Toggle] _FadeOut ("FadeOut", Float) = 0
         _FadeOutStartTime ("FadeOut Start Time", Float) = 0
         [Toggle] _ColorFadeAlphaBlend ("ColorFade AlphaBlend", Float) = 0
         _Opacity ("Opacity", Range(0, 2)) = 1
+        _OpacityRatio ("Weather Time Opacity", Range(0, 1)) = 1
+        [Toggle] _L2FxDistanceFog ("Original Map Distance Fog", Float) = 0
         _RgbBoost ("RGB Boost", Range(0, 16)) = 1
         [Toggle] _L2SpriteColorGammaToLinear ("Color Gamma To Linear", Float) = 0
         [Toggle] _IgnoreMainTexAlpha ("Ignore Texture Alpha", Float) = 0

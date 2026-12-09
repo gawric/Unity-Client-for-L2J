@@ -174,7 +174,7 @@ public struct ParticleGroupAuthoring
 {
     public Renderer[] particles;
     public float startDelay;
-    public int countPerSecond;
+    public float countPerSecond;
     public int maxCount;
     public bool cloneToMaxCount;
     public int cloneLimit;
@@ -186,6 +186,8 @@ public struct ParticleGroupAuthoring
     public bool hasFixedDuration;
     public bool instantKillAtCastEnd;
     public bool respawnDeadParticles;
+    /// <summary>Persistent map emitter: prefill automatic particles with evenly staggered ages.</summary>
+    public bool steadyStart;
     /// <summary>NPC deco: emit until Stop, not until a cast window.</summary>
     public bool hostOwnedEmission;
     /// <summary>L2 AdjustparticleLife: one slot lives until the emission window.</summary>

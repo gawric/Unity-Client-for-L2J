@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -186,7 +186,7 @@ public class ModelTable : AbstractCache
         L2Armor created = new L2Armor
         {
             baseModel = LoadArmorModel(model),
-            allModels = LoadAllArmorModels(extraModels)
+            allModels = extraModels != null ? LoadAllArmorModels(extraModels) : Array.Empty<GameObject>()
         };
 
         if (created.baseModel == null)
@@ -201,6 +201,8 @@ public class ModelTable : AbstractCache
     private void AddArmorMaterials(Armorgrp grp, int raceIndex, L2Armor l2Armor, ref int materialCount)
     {
         string texture = grp.FirstTexture[raceIndex];
+        if (string.IsNullOrEmpty(texture))
+            return;
         if (l2Armor.materials.ContainsKey(texture))
             return;
 
@@ -214,7 +216,8 @@ public class ModelTable : AbstractCache
         if (material == null)
             return;
 
-        Material[] fullSet = LoadAllArmorMaterials(grp.AllTextures[raceIndex]);
+        List<string> textures = grp.AllTextures[raceIndex];
+        Material[] fullSet = textures != null ? LoadAllArmorMaterials(textures) : Array.Empty<Material>();
         if (fullSet.Length > 0 && grp.BodyPart == ItemSlot.fullarmor)
             l2Armor.allMaterials[texture] = fullSet;
 
@@ -224,6 +227,10 @@ public class ModelTable : AbstractCache
 
     private static bool NeedsExtraArmorModels(L2Armor l2Armor, List<string> models, ItemSlot slot)
     {
+        if (models == null || l2Armor.allModels == null)
+            return false;
+        if (l2Armor.allModels.Length == 0)
+            return models.Count > 0;
         return l2Armor.allModels[0] == null ||
                (l2Armor.allModels.Length < models.Count && slot == ItemSlot.fullarmor);
     }
@@ -231,10 +238,14 @@ public class ModelTable : AbstractCache
     private void CacheNpcs()
     {
         _npcs = new Dictionary<string, L2Npc>();
+        _npcMaterials = new Dictionary<int, Material[]>();
         int success = 0;
 
         foreach (KeyValuePair<int, Npcgrp> pair in NpcgrpTable.Instance.Npcgrps)
         {
+            // Texture sets belong to the NPC ID, not to the shared mesh prefab.
+            _npcMaterials[pair.Key] = LoadAllMaterials(new List<string>(pair.Value.Materials));
+
             string mesh = pair.Value.Mesh;
             if (_npcs.ContainsKey(mesh))
                 continue;
@@ -243,9 +254,7 @@ public class ModelTable : AbstractCache
             if (npc == null)
                 continue;
 
-            Dictionary<string, Material[]> materials = new Dictionary<string, Material[]>();
-            materials[mesh] = LoadAllMaterials(new List<string>(pair.Value.Materials));
-            _npcs[mesh] = new L2Npc(npc, materials);
+            _npcs[mesh] = new L2Npc(npc, new Dictionary<string, Material[]>());
             success++;
         }
 

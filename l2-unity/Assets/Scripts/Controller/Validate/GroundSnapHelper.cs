@@ -51,6 +51,13 @@ public static class GroundSnapHelper
         snapped = position;
         LayerMask mask = WalkableMask(groundMask);
 
+        // RaycastAll reports only the nearest surface of a combined MeshCollider.
+        // Start at the upper eligibility boundary so a ceiling in CastleFloors cannot
+        // hide the actual floor/ramp near the server height in the same collider.
+        const float eligibilityEpsilon = 0.05f;
+        if (TryPickNearServerY(position, position.y + MaxLift + eligibilityEpsilon,
+                MaxLift + MaxDrop + eligibilityEpsilon, mask, 0f, out snapped))
+            return true;
         if (TryPickNearServerY(position, position.y + startAbove, startAbove + maxDistance, mask, 0f, out snapped))
             return true;
         if (TryPickNearServerY(position, HighOriginY, HighMaxDistance, mask, 0f, out snapped))
@@ -123,5 +130,54 @@ public static class GroundSnapHelper
 
         snapped = new Vector3(position.x, best.point.y, position.z);
         return true;
+    }
+
+    /// <summary>Temporary spawn diagnostics: show exactly which surfaces the snap can choose.</summary>
+    public static void DumpSpawnHits(Vector3 position, string label)
+    {
+        Physics.SyncTransforms();
+        LayerMask mask = WalkableMask(null);
+        Debug.Log("[SPAWN_GROUND] cast=" + label + " mask=" + mask.value);
+        DumpSpawnCast(position, position.y + MaxLift + 0.05f,
+            MaxLift + MaxDrop + 0.05f, mask, label, "near");
+        DumpSpawnCast(position, position.y + DefaultStartAbove,
+            DefaultStartAbove + DefaultMaxDistance, mask, label, "local");
+        DumpSpawnCast(position, HighOriginY, HighMaxDistance, mask, label, "high");
+
+        bool snapped = TrySnapToGround(position, out Vector3 result);
+        Debug.Log("[SPAWN_GROUND] cast=" + label + " result=" + snapped +
+            " snapped=" + result.ToString("F4"));
+    }
+
+    static void DumpSpawnCast(
+        Vector3 position,
+        float originY,
+        float maxDistance,
+        LayerMask mask,
+        string label,
+        string castKind)
+    {
+        Vector3 origin = new Vector3(position.x, originY, position.z);
+        RaycastHit[] hits = Physics.RaycastAll(
+            origin, Vector3.down, maxDistance, mask, QueryTriggerInteraction.Ignore);
+        Debug.Log("[SPAWN_GROUND] cast=" + label + " kind=" + castKind +
+            " origin=" + origin.ToString("F4") + " hits=" + hits.Length);
+        for (int i = 0; i < hits.Length; i++)
+        {
+            RaycastHit hit = hits[i];
+            if (hit.collider == null)
+                continue;
+            float dy = hit.point.y - position.y;
+            bool eligible = dy <= MaxLift && dy >= -MaxDrop;
+            Debug.Log("[SPAWN_GROUND] hit=" + label + " kind=" + castKind +
+                " object=" + hit.collider.name +
+                " layer=" + LayerMask.LayerToName(hit.collider.gameObject.layer) +
+                " y=" + hit.point.y.ToString("F4") +
+                " dy=" + dy.ToString("F4") +
+                " normal=" + hit.normal.ToString("F3") +
+                " eligible=" + eligible +
+                " enabled=" + hit.collider.enabled +
+                " active=" + hit.collider.gameObject.activeInHierarchy);
+        }
     }
 }

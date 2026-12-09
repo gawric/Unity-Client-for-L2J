@@ -300,6 +300,146 @@ float4 L2Fx_MeshColorFade_FullKeys6(
         time5, color5);
 }
 
+float4 L2Fx_MeshColorFade_SampleKeys16(
+    float normalizedAge,
+    float colorScaleRepeats,
+    uint colorScaleCount,
+    float colorScaleTimes[18],
+    float4 colorScaleColors[18])
+{
+    if (colorScaleCount == 0)
+        return float4(1, 1, 1, 1);
+    float sp = frac((colorScaleRepeats + 1.0) * normalizedAge);
+    uint idx = 0;
+    while (idx < colorScaleCount && colorScaleTimes[idx] < sp)
+        idx++;
+
+    float4 prevCol;
+    float prevT;
+    float4 nextCol;
+    float nextT;
+    if (idx == 0)
+    {
+        prevCol = float4(1, 1, 1, 1);
+        prevT = 0.0;
+        nextCol = colorScaleColors[0];
+        nextT = colorScaleTimes[0];
+    }
+    else
+    {
+        prevCol = colorScaleColors[idx - 1];
+        prevT = colorScaleTimes[idx - 1];
+        nextCol = (idx < colorScaleCount) ? colorScaleColors[idx] : prevCol;
+        nextT = (idx < colorScaleCount) ? colorScaleTimes[idx] : prevT + 1e-4;
+    }
+    float ts = (sp - prevT) / max(nextT - prevT, 1e-4);
+    float4 col = lerp(prevCol, nextCol, ts);
+    col.a = 1.0; // Mesh ColorScale alpha is supplied by fade/opacity.
+    return col;
+}
+
+void L2Fx_MeshColorFade_BuildKeys16(
+    float4 color0,
+    float time1, float4 color1,
+    float time2, float4 color2,
+    float time3, float4 color3,
+    float time4, float4 color4,
+    float time5, float4 color5,
+    float time6, float4 color6,
+    float time7, float4 color7,
+    float time8, float4 color8,
+    float time9, float4 color9,
+    float time10, float4 color10,
+    float time11, float4 color11,
+    float time12, float4 color12,
+    float time13, float4 color13,
+    float time14, float4 color14,
+    float time15, float4 color15,
+    out float times[18],
+    out float4 colors[18])
+{
+    [unroll]
+    for (uint i = 0; i < 18; i++)
+    {
+        times[i] = 999.0;
+        colors[i] = float4(1, 1, 1, 1);
+    }
+    times[0] = 0.0; colors[0] = color0;
+    times[1] = time1; colors[1] = color1;
+    times[2] = time2; colors[2] = color2;
+    times[3] = time3; colors[3] = color3;
+    times[4] = time4; colors[4] = color4;
+    times[5] = time5; colors[5] = color5;
+    times[6] = time6; colors[6] = color6;
+    times[7] = time7; colors[7] = color7;
+    times[8] = time8; colors[8] = color8;
+    times[9] = time9; colors[9] = color9;
+    times[10] = time10; colors[10] = color10;
+    times[11] = time11; colors[11] = color11;
+    times[12] = time12; colors[12] = color12;
+    times[13] = time13; colors[13] = color13;
+    times[14] = time14; colors[14] = color14;
+    times[15] = time15; colors[15] = color15;
+}
+
+float4 L2Fx_MeshColorFade_FullKeys16(
+    float ageSeconds,
+    float lifetimeSeconds,
+    float colorScaleRepeats,
+    float colorScaleCount,
+    float3 colorMultiplier,
+    float fadeIn,
+    float fadeInEndTime,
+    float fadeOut,
+    float fadeOutStartTime,
+    float opacity,
+    float alphaBlend,
+    float4 color0,
+    float time1, float4 color1,
+    float time2, float4 color2,
+    float time3, float4 color3,
+    float time4, float4 color4,
+    float time5, float4 color5,
+    float time6, float4 color6,
+    float time7, float4 color7,
+    float time8, float4 color8,
+    float time9, float4 color9,
+    float time10, float4 color10,
+    float time11, float4 color11,
+    float time12, float4 color12,
+    float time13, float4 color13,
+    float time14, float4 color14,
+    float time15, float4 color15)
+{
+    float times[18];
+    float4 colors[18];
+    L2Fx_MeshColorFade_BuildKeys16(
+        color0,
+        time1, color1, time2, color2, time3, color3, time4, color4,
+        time5, color5, time6, color6, time7, color7, time8, color8,
+        time9, color9, time10, color10, time11, color11, time12, color12,
+        time13, color13, time14, color14, time15, color15,
+        times, colors);
+    float lifeNorm = saturate(ageSeconds / max(lifetimeSeconds, 1e-4));
+    float4 colorScale = L2Fx_MeshColorFade_SampleKeys16(
+        lifeNorm,
+        colorScaleRepeats,
+        (uint)clamp(colorScaleCount, 0.0, 16.0),
+        times,
+        colors);
+    return L2Fx_MeshColorFade_Apply(
+        colorScale,
+        colorMultiplier,
+        ageSeconds,
+        lifetimeSeconds,
+        fadeIn,
+        fadeInEndTime,
+        fadeOut,
+        fadeOutStartTime,
+        opacity,
+        alphaBlend);
+}
+
 uint4 L2Fx_MeshColorFade_ToByte(float4 color)
 {
     return (uint4)floor(saturate(color) * 255.0);

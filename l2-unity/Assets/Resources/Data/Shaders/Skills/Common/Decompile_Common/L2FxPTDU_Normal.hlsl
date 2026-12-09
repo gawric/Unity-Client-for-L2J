@@ -16,6 +16,47 @@ float3 L2FxPTDU_Normal_ResolveWS(float3 surfaceNormalMaterial)
     return dot(normalWS, normalWS) > 1e-6 ? normalize(normalWS) : float3(0.0, 1.0, 0.0);
 }
 
+void L2FxPTDU_Normal_ResolveBasisWS(
+    float3 normalWS,
+    out float3 upWS,
+    out float3 rightWS)
+{
+    // Direction.GetNonParallel(), with UE (x,y,z) -> Unity (x,z,y):
+    // UE returns (0,1,0) when abs(x)>abs(y) || abs(z)>abs(y), else (1,0,0).
+    float3 nonParallelWS = abs(normalWS.x) > abs(normalWS.z) || abs(normalWS.y) > abs(normalWS.z)
+        ? float3(0.0, 0.0, 1.0)
+        : float3(1.0, 0.0, 0.0);
+    // UE(x,y,z)->Unity(x,z,y) is a reflection: M(a^b)=-cross(Ma,Mb).
+    // Preserve native Up=(Direction^GetNonParallel), Right=SafeNormal(Direction^Up).
+    upWS = -normalize(cross(normalWS, nonParallelWS));
+    rightWS = -normalize(cross(normalWS, upWS));
+}
+
+float3 L2FxPTDU_Normal_PositionWS(
+    float3 centerWS,
+    float2 quadXY,
+    float sizeXM,
+    float sizeYM,
+    float3 surfaceNormalMaterial,
+    float spinRadians)
+{
+    float3 normalWS = L2FxPTDU_Normal_ResolveWS(surfaceNormalMaterial);
+    float3 upWS;
+    float3 rightWS;
+    L2FxPTDU_Normal_ResolveBasisWS(normalWS, upWS, rightWS);
+
+    // USpriteEmitter rotates both Up and Right around Direction. Our axis swap
+    // UE(x,y,z)->Unity(x,z,y) is a reflection, so its signed angle is negated.
+    float sine;
+    float cosine;
+    sincos(-spinRadians, sine, cosine);
+    upWS = upWS * cosine + cross(normalWS, upWS) * sine;
+    rightWS = rightWS * cosine + cross(normalWS, rightWS) * sine;
+    return centerWS
+        + rightWS * (quadXY.x * sizeXM)
+        + upWS * (quadXY.y * sizeYM);
+}
+
 float3 L2FxPTDU_Normal_PositionWS(
     float3 centerWS,
     float2 quadXY,
@@ -23,13 +64,8 @@ float3 L2FxPTDU_Normal_PositionWS(
     float sizeYM,
     float3 surfaceNormalMaterial)
 {
-    float3 normalWS = L2FxPTDU_Normal_ResolveWS(surfaceNormalMaterial);
-    float3 refAxis = abs(normalWS.y) > 0.99 ? float3(1.0, 0.0, 0.0) : float3(0.0, 1.0, 0.0);
-    float3 tangent = normalize(cross(refAxis, normalWS));
-    float3 bitangent = cross(normalWS, tangent);
-    return centerWS
-        + tangent * (quadXY.x * sizeXM)
-        + bitangent * (quadXY.y * sizeYM);
+    return L2FxPTDU_Normal_PositionWS(
+        centerWS, quadXY, sizeXM, sizeYM, surfaceNormalMaterial, 0.0);
 }
 
 #endif

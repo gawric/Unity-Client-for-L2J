@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -13,6 +13,8 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
     [Header("Spawning (UC)")]
     [SerializeField] float _startDelay;
     [SerializeField] int _countPerSecond = 15;
+    [HideInInspector] [SerializeField] bool _automaticInitialSpawning;
+    [HideInInspector] [SerializeField] float _automaticLifetimeCenter = 1f;
     [SerializeField] int _maxCount = 1;
     [HideInInspector] [SerializeField] bool _cloneParticlesToMaxCount;
     [HideInInspector] [SerializeField] int _cloneParticleLimit = 64;
@@ -28,6 +30,9 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
     [Tooltip("UC RespawnDeadParticles. Independent of HasFixedDuration.")]
     [SerializeField] bool _respawnDeadParticles = true;
     [HideInInspector]
+    [Tooltip("Persistent map emitter: prefill automatic particles with evenly staggered ages.")]
+    [SerializeField] bool _steadyStart;
+    [HideInInspector]
     [Tooltip("UC MaxParticles=1 + no respawn: AdjustparticleLife stretches shader life to HitTime.")]
     [SerializeField] bool _stretchParticleLifeToWindow;
     [Tooltip("NSkillProjectile / NPC deco: keep emitting until the host GO is destroyed.")]
@@ -42,6 +47,7 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
     float _emissionWindow = 1f;
     bool _hasExternalEmissionWindow;
     bool _streamVisible = true;
+    bool _mapStateVisible = true;
     bool _destroying;
     bool _forceAuthoredTiming;
     Material[] _runtimeMaterialInstances;
@@ -57,7 +63,17 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
     public bool IsGpuDraw => _runtime != null && _runtime.IsGpuDraw;
     public Material[] GpuMaterials => _runtime != null ? _runtime.GpuMaterials : null;
     public bool IsComplete => _runtime != null && _runtime.IsComplete;
+    public int SpawnedTotal => _runtime != null ? _runtime.SpawnedTotal : 0;
     public ParticleLifetimePolicy LifetimePolicy => _lifetimePolicy;
+    public bool MapStateVisible => _mapStateVisible;
+    public bool EffectiveStreamVisible => _streamVisible && _mapStateVisible;
+
+    public bool TryGetActiveParticleSpawnTime(int spawnCounter, out float particleSpawnTime)
+    {
+        particleSpawnTime = 0f;
+        return _runtime != null &&
+               _runtime.TryGetActiveParticleSpawnTime(spawnCounter, out particleSpawnTime);
+    }
 
     /// <summary>
     /// How long this emitter's particles are authored to stay up.
@@ -109,7 +125,11 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
         {
             particles = _particles,
             startDelay = _startDelay,
-            countPerSecond = _countPerSecond,
+            // UParticleEmitter::UpdateParticles: automatic spawning owns the rate
+            // even when InitialParticlesPerSecond is also serialized.
+            countPerSecond = _automaticInitialSpawning
+                ? Mathf.Max(1, _maxCount) / Mathf.Max(0.01f, _automaticLifetimeCenter)
+                : _countPerSecond,
             maxCount = _maxCount,
             cloneToMaxCount = _cloneParticlesToMaxCount,
             cloneLimit = _cloneParticleLimit,
@@ -127,6 +147,7 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
             respawnDeadParticles =
                 _hostOwnedEmission ||
                 (!_forceAuthoredTiming && !_hasFixedDuration && _respawnDeadParticles),
+            steadyStart = _steadyStart,
             hostOwnedEmission = _hostOwnedEmission,
             stretchParticleLifeToWindow =
                 !_forceAuthoredTiming && _stretchParticleLifeToWindow
@@ -157,7 +178,22 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
     public void SetStreamVisible(bool visible)
     {
         _streamVisible = visible;
-        _runtime?.SetVisible(visible);
+        _runtime?.SetVisible(EffectiveStreamVisible);
+    }
+
+    /// <summary>
+    /// Map season/zone visibility also owns detached world-space particle slots.
+    /// Kill them before the actor hierarchy is disabled; the next map-state activation
+    /// starts a fresh stream through L2MapEffectBootstrap.
+    /// </summary>
+    public void SetMapStateVisible(bool visible)
+    {
+        _mapStateVisible = visible;
+        _runtime?.SetVisible(EffectiveStreamVisible);
+        if (!visible)
+        {
+            _runtime?.Stop(EmitterStopMode.Kill);
+        }
     }
 
     public override void Setup(EffectSettings settings, MagicCastData castData)
@@ -196,6 +232,35 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
         if (gpu != null && gpu != _runtimeMaterialInstances)
         {
             WriteMaterialVector(gpu, propertyId, value);
+        }
+    }
+
+    /// <summary>Writes a float on CPU and GPU materials without changing the source asset.</summary>
+    public void SetRuntimeMaterialFloat(int propertyId, float value)
+    {
+        EnsureRuntimeMaterialInstances();
+        WriteMaterialFloat(_runtimeMaterialInstances, propertyId, value);
+        Material[] gpu = GpuMaterials;
+        if (gpu != null && gpu != _runtimeMaterialInstances)
+        {
+            WriteMaterialFloat(gpu, propertyId, value);
+        }
+    }
+
+    static void WriteMaterialFloat(Material[] materials, int propertyId, float value)
+    {
+        if (materials == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < materials.Length; i++)
+        {
+            Material material = materials[i];
+            if (material != null && material.HasProperty(propertyId))
+            {
+                material.SetFloat(propertyId, value);
+            }
         }
     }
 
@@ -242,7 +307,7 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
         authoring.targetParticleLife = particleLife;
         runtime.Bind(authoring);
         runtime.DebugName = name;
-        runtime.SetVisible(_streamVisible);
+        runtime.SetVisible(EffectiveStreamVisible);
         float now = Now();
         float emitWindow = _hostOwnedEmission
             ? float.PositiveInfinity
@@ -331,7 +396,7 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
 
     void Update()
     {
-        if (!_streamVisible)
+        if (!EffectiveStreamVisible)
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (!_loggedHiddenTick && _runtime != null)
@@ -382,7 +447,7 @@ public sealed class ParticleGroupV2 : EffectPart, IParticleEmitterV2
 
     void LateUpdate()
     {
-        if (!_streamVisible)
+        if (!EffectiveStreamVisible)
         {
             return;
         }

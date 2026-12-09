@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 /// <summary>
 /// One UC emitter stream: spawn and expire. Emission window and particle lifetime are independent.
@@ -30,7 +30,6 @@ public sealed class ParticleStreamRuntime
     float _lastTick = -1f;
     bool _visible = true;
     bool _needsWarmup;
-    float _warmupAgeAtSpawn;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     bool _loggedFirstSpawn;
 #endif
@@ -55,6 +54,44 @@ public sealed class ParticleStreamRuntime
     public bool IsGpuDraw => _batch.Bound;
     public int SlotCount => _slots != null ? _slots.Count : 0;
     public int SpawnedTotal => _spawn.SpawnedTotal;
+
+    public bool TryGetActiveParticleSpawnTime(int spawnCounter, out float particleSpawnTime)
+    {
+        particleSpawnTime = 0f;
+        _simulation.CompleteExpire();
+        int activeCount = CountActive();
+        if (activeCount <= 0)
+        {
+            return false;
+        }
+
+        // Match the native spawn-counter selection while skipping retired slots.
+        int selected = spawnCounter % activeCount;
+        if (selected < 0)
+        {
+            selected += activeCount;
+        }
+
+        for (int slot = 0; slot < _slots.Count; slot++)
+        {
+            if (!IsSlotActive(slot))
+            {
+                continue;
+            }
+
+            if (selected-- > 0)
+            {
+                continue;
+            }
+
+            particleSpawnTime = _spawnTimes != null && slot < _spawnTimes.Length
+                ? _spawnTimes[slot]
+                : _simulation.SpawnTime(slot);
+            return true;
+        }
+
+        return false;
+    }
 
     public int CountActive()
     {
@@ -143,10 +180,31 @@ public sealed class ParticleStreamRuntime
             _spawn.Accumulator = 1f;
         }
 
+        // CrumaTor/native steady start: persistent automatic map emitters begin
+        // with a full set of particles distributed across their lifetime. This
+        // keeps refraction waves continuous instead of starting with one wave.
+        if (_authoring.steadyStart &&
+            _authoring.respawnDeadParticles &&
+            !_authoring.isBurstSpawning &&
+            delay <= 0f)
+        {
+            int prefillCount = Mathf.Min(Mathf.Max(1, _authoring.maxCount), count);
+            for (int i = 0; i < prefillCount; i++)
+            {
+                float initialAge = _particleLifetime * i / prefillCount;
+                if (!TryActivateFreeSlot(_emissionStartedAt - initialAge))
+                {
+                    break;
+                }
+            }
+
+            // Initial filling is complete; expired slots respawn immediately.
+            _spawn.Accumulator = 0f;
+        }
+
         _lastTick = now;
         _state = EmitterState.Emitting;
         _needsWarmup = _authoring.relativeWarmupTime > 0f;
-        _warmupAgeAtSpawn = 0f;
         ApplyLifeStretchToGpuMaterials();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         _loggedFirstSpawn = false;
@@ -277,6 +335,11 @@ public sealed class ParticleStreamRuntime
         return Mathf.Max(0.01f, _slots.ReadShaderSlotDuration(fallback));
     }
 
+    public void RestoreCoordinateSystemSlots()
+    {
+        _slots.RestoreCoordinateSystemSlots();
+    }
+
     public void Dispose()
     {
         _simulation.CompleteExpire();
@@ -312,14 +375,15 @@ public sealed class ParticleStreamRuntime
 
         for (int i = 0; i < ticks; i++)
         {
-            _warmupAgeAtSpawn = (ticks - 1 - i) * warmupDelta;
-            _simulation.ScheduleExpire(now, _particleLifetime);
+            // AEmitter::Update advances the whole emitter by 1/WarmupTicksPerSecond
+            // on every warmup tick. Existing particles must age and expire between
+            // spawns; CPU and GPU receive the same simulated start timestamp.
+            float simulatedNow = now - (ticks - 1 - i) * warmupDelta;
+            _simulation.ScheduleExpire(simulatedNow, _particleLifetime);
             _simulation.CompleteExpire();
             _slots.ApplyExpire(_simulation, _active, _spawnTimes);
-            Spawn(now, warmupDelta);
+            Spawn(simulatedNow, warmupDelta);
         }
-
-        _warmupAgeAtSpawn = 0f;
         if (WindOrbTrace.Matches(_host))
         {
             Debug.Log(
@@ -382,6 +446,21 @@ public sealed class ParticleStreamRuntime
             return;
         }
 
+        // Native UParticleEmitter::UpdateParticles immediately respawns expired
+        // slots after the initial fill; it does not wait for another PPS interval.
+        if (_authoring.respawnDeadParticles && _spawn.SpawnedTotal >= maxCount)
+        {
+            for (int i = 0; i < remaining; i++)
+            {
+                if (!TryActivateFreeSlot(now, preserveExpiredOvershoot: true))
+                {
+                    return;
+                }
+            }
+
+            return;
+        }
+
         int toSpawn = _spawn.ConsumeRate(deltaTime, _authoring.countPerSecond, remaining);
         for (int i = 0; i < toSpawn; i++)
         {
@@ -397,7 +476,7 @@ public sealed class ParticleStreamRuntime
         }
     }
 
-    bool TryActivateFreeSlot(float now)
+    bool TryActivateFreeSlot(float now, bool preserveExpiredOvershoot = false)
     {
         int slot = FindFreeSlot();
         if (slot < 0)
@@ -405,16 +484,26 @@ public sealed class ParticleStreamRuntime
             return false;
         }
 
-        float shaderStartTime = now - _warmupAgeAtSpawn;
+        float spawnTime = now;
+        if (preserveExpiredOvershoot &&
+            _spawnTimes != null && slot < _spawnTimes.Length && _spawnTimes[slot] > 0f)
+        {
+            // Native passes fmod(oldAge, newLifetime) as InitialTime. Keeping the
+            // frame overshoot makes the reset sharp without losing elapsed time.
+            float initialAge = Mathf.Max(0f, now - _spawnTimes[slot] - _particleLifetime);
+            spawnTime -= initialAge;
+        }
+
+        float shaderStartTime = spawnTime;
         float seed = Random.Range(-100f, 100f);
-        Vector4 spawnLocationAddUe = ResolveSpawnLocationAddUe(now);
+        Vector4 spawnLocationAddUe = ResolveSpawnLocationAddUe(spawnTime);
         CaptureSpawnObjectToWorld(slot);
         _simulation.EnsureLifetime(_slots.Count);
         if (_batch.Bound)
         {
             _simulation.ActivateGpuSlot(
                 slot,
-                now,
+                spawnTime,
                 shaderStartTime,
                 seed,
                 _meshRandBase,

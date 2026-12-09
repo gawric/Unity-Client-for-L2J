@@ -71,24 +71,25 @@ public class MouseOverDetectionManipulator : PointerManipulator
 
 
 
-    private bool IsVisibleAndContains(Vector2 posScreen, VisualElement el)
+    private bool IsVisibleAndContains(Vector2 panelPosition, VisualElement el)
     {
-
         if (el == null) return false;
         var panel = el.panel;
         if (panel == null) return false;
 
- 
-        Vector2 panelPos = new Vector2(posScreen.x, Screen.height - posScreen.y);
-
-
-        if (el.worldBound.Contains(posScreen))
+        if (el.worldBound.Contains(panelPosition))
             return true;
 
-        var picked = panel.Pick(panelPos); 
+        var picked = panel.Pick(panelPosition);
         if (picked == null) return false;
 
         return picked == el || el.Contains(picked);
+    }
+
+    private static Vector2 MousePositionToPanel(Vector2 mousePosition)
+    {
+        // Input uses a bottom-left origin; UIElements uses a top-left origin.
+        return new Vector2(mousePosition.x, Screen.height - mousePosition.y);
     }
 
     private void PointerEnterHandler(PointerEnterEvent evt)
@@ -132,7 +133,8 @@ public class MouseOverDetectionManipulator : PointerManipulator
         if (_isSelectDropfield == true) return;
         if (!_enabled) return;
 
-        if (!IsVisibleAndContains(Input.mousePosition, target) && !IsVisibleAndContains(Input.mousePosition, _subElement))
+        Vector2 panelPosition = MousePositionToPanel(Input.mousePosition);
+        if (!IsVisibleAndContains(panelPosition, target) && !IsVisibleAndContains(panelPosition, _subElement))
         {
             UnBlock();
             //Debug.Log("PointerLeaveHandler> leave unblock");
@@ -145,10 +147,8 @@ public class MouseOverDetectionManipulator : PointerManipulator
         //Debug.Log("name 1 subelement " + _subElement.name + "Reuslt " + IsVisibleAndContains(evt.position, _subElement));
         //Debug.Log("name 2 target element " + target.name + " Reuslt " + IsVisibleAndContains(evt.position, target)); 
 
-        //Debug.Log("name 1 subelement new " + _subElement.name + "Reuslt " + IsVisibleAndContains(Input.mousePosition, _subElement));
-        //Debug.Log("name 1 subelement new " + _subElement.name + "Reuslt " + IsVisibleAndContains(Input.mousePosition, target));
-
-        if (_enabled && (IsVisibleAndContains(Input.mousePosition, _subElement) || IsVisibleAndContains(Input.mousePosition, target)))
+        Vector2 panelPosition = MousePositionToPanel(Input.mousePosition);
+        if (_enabled && (IsVisibleAndContains(panelPosition, _subElement) || IsVisibleAndContains(panelPosition, target)))
             Block();
         else
         {

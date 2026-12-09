@@ -2,6 +2,7 @@
 #define L2_FX_UNIFIED_SPRITE_EMITTER_PASS_INCLUDED
 
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+#include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 #include "../L2FxEmitterSpawn.hlsl"
 #include "../L2FxCoreGeometryTest.hlsl"
 #include "../Decompile_Common/L2FxAppRand.hlsl"
@@ -29,6 +30,8 @@
 #include "../L2FxSpriteEmitterVertex.hlsl"
 #include "../L2FxFlipbook.hlsl"
 #include "../L2FxMeshFragment.hlsl"
+#include "../L2FxAnimNext.hlsl"
+#include "../L2FxDistanceFog.hlsl"
 
 TEXTURE2D(_MainTex);
 SAMPLER(sampler_MainTex);
@@ -43,6 +46,9 @@ SAMPLER(sampler_MainTex);
 // Flipbook: 0=Static, 1=Timed, 2=Random, 3=BlendBetween.
 CBUFFER_START(UnityPerMaterial)
     float4 _MainTex_ST;
+    float _AnimNextFrameCount;
+    float _AnimNextFrameRate;
+    float _AnimNextOneTime;
     float _StartTime;
     float _Seed;
     float _SpriteMotionRandStateBits;
@@ -119,6 +125,7 @@ CBUFFER_START(UnityPerMaterial)
     float4 _SizeRangeYUc;
     float4 _SizeRangeZUc;
     float _UseSizeScale;
+    float _UseRegularSizeScale;
     float _SizeScaleRepeats;
     float _SizeScaleCount;
     float4 _SizeKey0;
@@ -147,9 +154,16 @@ CBUFFER_START(UnityPerMaterial)
     float _FadeInEndTime;
     float _Fadeout;
     float _FadeoutStartTime;
+    float _SrcBlend;
+    float _DstBlend;
     float _Opacity;
+    float _OpacityRatio;
+    float _L2FxDistanceFog;
     float _RgbBoost;
     float _L2SpriteColorGammaToLinear;
+    float _Refraction;
+    float _RefrUScale;
+    float _RefrVScale;
 
     float _TextureUSubdivisions;
     float _TextureVSubdivisions;
@@ -158,6 +172,7 @@ CBUFFER_START(UnityPerMaterial)
     float _StaticSubdivision;
 
     float _IgnoreMainTexAlpha;
+    float _AdditiveTextureAlphaMask;
     float _AlphaFromLuma;
     float _LumaAlphaFloor;
     float _UseSoftLumaAlpha;
@@ -165,6 +180,10 @@ CBUFFER_START(UnityPerMaterial)
     float _AlphaClipThreshold;
     float _DebugSpriteOut;
 CBUFFER_END
+
+// Set by L2LargeRefractionRenderPass, outside the instanced material CBUFFER.
+float _L2FxRefractionFieldPass;
+float _L2FxLargeRefractionActive;
 
 #include "../L2FxInstancing.hlsl"
 
@@ -185,6 +204,8 @@ struct Varyings
     nointerpolation float lifetime : TEXCOORD4;
     nointerpolation float4 colorMul : TEXCOORD5;
     nointerpolation float4 debugData : TEXCOORD6;
+    float viewAbsZ : TEXCOORD7;
+    float4 screenPosition : TEXCOORD8;
 };
 
 struct L2FxUnifiedSpriteSpawn
@@ -397,8 +418,12 @@ float3 L2FxUnifiedSprite_ApplyRevolution(
         integratedMultiplierSeconds);
 }
 
-float L2FxUnifiedSprite_SizeScale(float ageNorm)
+float L2FxUnifiedSprite_SizeScale(float ageNorm, float ageSeconds)
 {
+    // UParticleEmitter::UpdateParticles: the native default ignores SizeScale keys.
+    if (_UseSizeScale > 0.5 && _UseRegularSizeScale > 0.5)
+        return 1.0 / max(1.0 + ageSeconds, 1e-4);
+
     return L2Fx_SpriteSizeScale_ScalarFromUniforms(
         ageNorm,
         _UseSizeScale,
@@ -537,7 +562,7 @@ Varyings vert(Attributes IN)
         ? _ManualAge
         : max(0.0, _Time.y - _StartTime - spawn.delay);
     float ageNorm = saturate(ageSeconds / spawn.lifetime);
-    float sizeMul = L2FxUnifiedSprite_SizeScale(ageNorm);
+    float sizeMul = L2FxUnifiedSprite_SizeScale(ageNorm, ageSeconds);
     float3 velocityUe = L2FxUnifiedSprite_ApplyPtvd(
         spawn.velocityUe + _AccelerationUc.xyz * _SpawnDeltaTime,
         spawn.positionUe);
@@ -578,20 +603,23 @@ Varyings vert(Attributes IN)
     currentOS = L2Fx_ApplySpawnWorldPositionOs(currentOS);
     previousOS = L2Fx_ApplySpawnWorldPositionOs(previousOS);
 
+    float3 positionWS;
     if (_OrientationMode > 2.5)
     {
         float3 cornerOS = L2FxHE_PTDU_Forward_PositionUnityFromQuadOs(
             currentOS, previousOS, sizeXM, sizeYM, IN.positionOS.xy);
-        OUT.positionHCS = TransformObjectToHClip(cornerOS);
+        positionWS = TransformObjectToWorld(cornerOS);
+        OUT.positionHCS = TransformWorldToHClip(positionWS);
     }
     else if (_OrientationMode > 1.5)
     {
-        float3 positionWS = L2FxPTDU_Normal_PositionWS(
+        positionWS = L2FxPTDU_Normal_PositionWS(
             TransformObjectToWorld(currentOS),
             IN.positionOS.xy,
             sizeXM,
             sizeYM,
-            _SurfaceNormals.xyz);
+            _SurfaceNormals.xyz,
+            spinRadians);
         OUT.positionHCS = TransformWorldToHClip(positionWS);
     }
     else if (_OrientationMode > 0.5)
@@ -600,18 +628,21 @@ Varyings vert(Attributes IN)
         float3 cornerOS = L2FxPTDU_Up_PositionUnityFromQuadOs(
             currentOS, previousOS, cameraOS,
             sizeXM, sizeYM, IN.positionOS.xy);
-        OUT.positionHCS = TransformObjectToHClip(cornerOS);
+        positionWS = TransformObjectToWorld(cornerOS);
+        OUT.positionHCS = TransformWorldToHClip(positionWS);
     }
     else
     {
         float2 rotatedQuad = L2Fx_SpriteSpin_RotateBillboardOffset(
             IN.positionOS.xy * sizeXM, spinRadians);
-        float3 positionWS = L2Fx_CameraBillboardPositionWS(
+        positionWS = L2Fx_CameraBillboardPositionWS(
             TransformObjectToWorld(currentOS),
             float3(rotatedQuad, IN.positionOS.z * sizeXM),
             0.0, 0.0);
         OUT.positionHCS = TransformWorldToHClip(positionWS);
     }
+    OUT.viewAbsZ = abs(TransformWorldToView(positionWS).z);
+    OUT.screenPosition = ComputeScreenPos(OUT.positionHCS);
 
     L2FxUnifiedSprite_ResolveFlipbook(
         IN.uv, ageNorm, OUT.uvA, OUT.uvB, OUT.blend);
@@ -624,8 +655,15 @@ Varyings vert(Attributes IN)
 
 half4 frag(Varyings IN) : SV_Target
 {
-    half4 texA = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uvA);
-    half4 texB = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uvB);
+    bool animNext = _AnimNextFrameCount > 1.5 && _AnimNextFrameRate > 0.0;
+    int animFrame = L2Fx_AnimNextFrameIndex(
+        _Time.y, _AnimNextFrameCount, _AnimNextFrameRate, _AnimNextOneTime);
+    half4 texA = animNext
+        ? L2Fx_AnimNextSample(IN.uvA, animFrame)
+        : SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uvA);
+    half4 texB = animNext
+        ? L2Fx_AnimNextSample(IN.uvB, animFrame)
+        : SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uvB);
 
     float4 colorFade = L2Fx_SpriteColorFade_FullKeys(
         (uint)_ColorScaleCount,
@@ -651,6 +689,38 @@ half4 frag(Varyings IN) : SV_Target
     colorFade = L2Fx_SpriteColor_ApplyGammaToLinearIfEnabled(
         colorFade,
         L2Fx_D3d9EffectiveGammaToggle(_L2SpriteColorGammaToLinear));
+
+    if (_L2FxRefractionFieldPass > 0.5)
+    {
+        if (_Refraction < 1.5)
+            clip(-1);
+
+        // Original DrawCall 1: texture * vertexColor. No OpacityRatio,
+        // alpha-clip, fog, or visible-particle boost belongs in this field.
+        half4 field = lerp(texA, texB, (half)IN.blend);
+        return field * (half4)colorFade;
+    }
+
+    if (_Refraction > 1.5 && _L2FxLargeRefractionActive > 0.5)
+        clip(-1);
+
+    if (_Refraction > 0.5)
+    {
+        // Fallback for mode 1 and cases without a uniform large-effect pass.
+        // USpriteEmitter::RenderParticles bypasses the ordinary alpha draw.
+        // The texture is an RGBA refraction field, not a visible cloud sprite.
+        half4 field = lerp(texA, texB, (half)IN.blend);
+        half coverage = (half)saturate(field.a * colorFade.a * saturate(_OpacityRatio));
+        if (_AlphaClipThreshold >= 0.0)
+            clip(coverage - _AlphaClipThreshold);
+        half performanceScale = _Refraction < 1.5 ? 0.1h : 1.0h;
+        half2 displacement = (field.rg * (half2)colorFade.rg - 0.5h)
+            * coverage * (half2(_RefrUScale, _RefrVScale) * performanceScale);
+        float2 screenUv = IN.screenPosition.xy / max(IN.screenPosition.w, 1e-6);
+        float2 refractedUv = saturate(screenUv + (float2)displacement);
+        return half4(SampleSceneColor(refractedUv), 1.0h);
+    }
+
     half effectiveRgbBoost = (half)L2Fx_D3d9EffectiveRgbBoost(_RgbBoost);
 
     half4 color;
@@ -696,6 +766,15 @@ half4 frag(Varyings IN) : SV_Target
         color.rgb *= effectiveRgbBoost;
     }
 
+    // fx_m_t0089 has non-black RGB where alpha is zero. One+One ignores the
+    // output alpha, so fold the sampled source alpha into RGB for this opted-in
+    // atlas instead of drawing the transparent background as a bright quad.
+    if (_AdditiveTextureAlphaMask > 0.5)
+    {
+        half sourceAlpha = lerp(texA.a, texB.a, (half)IN.blend);
+        color.rgb *= sourceAlpha;
+    }
+
     // One+One ignores framebuffer alpha. Dark atlas RGB (and bilinear bleed from
     // the neighbor cell) still adds as a square. MightTaAuraRing bakes luma into rgb.
     if (_AlphaFromLuma > 0.5 && _ColorFadeAlphaBlend < 0.5)
@@ -703,6 +782,15 @@ half4 frag(Varyings IN) : SV_Target
         color.rgb *= (half)saturate(color.a);
     }
 
+    // UParticleEmitter.OpacityRatio is separate from authored Opacity. Additive
+    // One/One ignores alpha, so fade RGB there; alpha-blend fades coverage only.
+    half weatherRatio = (half)saturate(_OpacityRatio);
+    if (abs(_SrcBlend - 5.0) >= 0.5 || abs(_DstBlend - 10.0) >= 0.5)
+        color.rgb *= weatherRatio;
+    color.a *= weatherRatio;
+
+    color.rgb = (half3)L2Fx_ApplyDistanceFog(
+        color.rgb, IN.viewAbsZ, _L2FxDistanceFog, _SrcBlend, _DstBlend);
     color.rgb += (half3)(IN.debugData.xyz * 1e-10);
     if (_DebugSpriteOut > 0.5)
     {
@@ -723,6 +811,13 @@ half4 frag(Varyings IN) : SV_Target
     }
 
     return color;
+}
+
+half4 fragRegion(Varyings IN) : SV_Target
+{
+    // Original region pass: zero the dedicated R8 region on the whole quad.
+    // Texture alpha belongs to the field pass and must not cut this mask away.
+    return half4(0.0h, 0.0h, 0.0h, 0.0h);
 }
 
 #endif
