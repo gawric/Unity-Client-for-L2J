@@ -41,7 +41,28 @@ public sealed class IncomingPacketAutoRegistry : PacketAutoRegistry, IIncomingPa
             IncomingExPacketAttribute attr = (IncomingExPacketAttribute)exAttrs[0];
             TryAddUnique(_ex, (int)attr.Opcode, CreateBinding(type), type,
                 "incoming ex packet opcode 0x" + ((int)attr.Opcode).ToString("X2"));
+            return;
         }
+
+        object[] modelAttrs = type.GetCustomAttributes(typeof(IncomingModelAttribute), false);
+        if (modelAttrs.Length == 0)
+        {
+            return;
+        }
+
+        IIncomingPacketBinding binding = (IIncomingPacketBinding)Activator.CreateInstance(type);
+        Type modelType = binding.ModelType;
+        if (modelType == null)
+        {
+            return;
+        }
+
+        if (_byModel.ContainsKey(modelType))
+        {
+            throw new InvalidOperationException("Duplicate incoming model " + modelType.Name);
+        }
+
+        _byModel[modelType] = binding;
     }
 
     private IIncomingPacketBinding CreateBinding(Type type)

@@ -26,10 +26,7 @@ public class CharInfoDto : IWireDto
 
     public void ReadFrom(PacketReader reader)
     {
-        int x = reader.ReadI();
-        int y = reader.ReadI();
-        int z = reader.ReadI();
-        Identity.SetL2jPos(x, y, z);
+        PacketBlocks.ReadLocation(reader, Identity);
 
         reader.ReadI();
 
@@ -119,8 +116,7 @@ public class CharInfoDto : IWireDto
         Stats.WalkRealSpeed = GetRealSpeed(Stats.BaseWalkingSpeed, moveMultiplier);
         Stats.RunRealSpeed = GetRealSpeed(Stats.BaseRunSpeed, moveMultiplier);
 
-        Appearance.CollisionRadius = (float)reader.ReadD();
-        Appearance.CollisionHeight = (float)reader.ReadD();
+        PacketBlocks.ReadCollision(reader, Appearance);
 
         Appearance.HairStyle = ClampByte(reader.ReadI());
         Appearance.HairColor = ClampByte(reader.ReadI());

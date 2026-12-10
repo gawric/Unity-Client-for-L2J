@@ -247,6 +247,25 @@ public class CharCreationWindow : L2Window {
     {
         labelError.text = error;
     }
+
+    public bool AutoCreate(string name)
+    {
+        if (string.IsNullOrEmpty(name) || _playerTemplates == null || _playerTemplates.Count == 0)
+        {
+            return false;
+        }
+
+        var sendPaket = new CharacterCreateCommand(
+            _playerTemplates, "Fighter", "Male", "Type A", "Type A", "Type A", "Human", name);
+        GameClient game = _login != null && _login.Game != null ? _login.Game : IncomingPacketActions.Game;
+        if (game == null)
+        {
+            return false;
+        }
+
+        game.Send(sendPaket);
+        return true;
+    }
     private void CreateButtonPressed()
     {
 

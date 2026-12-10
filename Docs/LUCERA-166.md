@@ -5,8 +5,9 @@
 1. **ACIS — профиль по умолчанию.** DTO, опкоды, `GameServerPacketType`, `GameClientPacketType` и поток Interlude не меняются ради Lucera.
 2. Lucera живёт **рядом**: `ServerProfile` / `IProtocolFactory` → `Lucera166Protocol`. Никаких `if (lucera)` в менеджерах.
 3. Источник истины для Lucera — код сервера (`writeImpl` / `readImpl`). Поля не придумываются и не копируются из Interlude.
-4. Байтвы Lucera читает `Lucera166Protocol`. В DTO попадает уже собранная модель через конструктор. `ReadFrom` ACIS не меняется.
+4. `Lucera166Protocol` только выбирает читатель по опкоду Lucera. Порядок байт лежит в `ClientLibrary/Packet/Incoming/Lucera`. В DTO попадает уже собранная модель. `ReadFrom` ACIS не меняется. Одинаковые по ширине куски лежат в `PacketBlocks`.
 5. Профиль выбирается явно (`-serverProfile lucera`); автоопределения нет — authserver не сообщает хронику.
+6. Пакет, которого нет в Interlude, читает свой `IChronicleGameReader`. Мир обновляет класс с `[IncomingModel]`, наследник `IncomingModelPacket<T>`. Опкод `GameServerPacketType` ему не нужен.
 
 ## Файлы
 
@@ -15,7 +16,10 @@
 | `Networking/Protocol/ServerProfile.cs`, `ChronicleProtocol.cs` | Профиль сервера и хроника |
 | `Networking/Protocol/IProtocolFactory.cs`, `ProtocolFactory.cs` | Создание `IProtocol` по профилю |
 | `Networking/Protocol/IProtocol.cs`, `Interlude/InterludeProtocol.cs` | Добавлено `ProtocolVersion` (Interlude = 746) |
-| `Networking/Protocol/Lucera/Lucera166Protocol.cs` | Разбор s2c Lucera → существующие DTO |
+| `Networking/Protocol/Lucera/Lucera166Protocol.cs` | Арбитр: расшифровка и выбор читателя |
+| `Networking/Protocol/IChronicleGameReader.cs`, `ChronicleGameRegistry.cs` | Общий читатель и реестр. У каждой хроники своя карта опкодов |
+| `Networking/ClientLibrary/Packet/Incoming/IncomingModelPacket.cs` | Apply для модели, которой нет у Interlude |
+| `Networking/ClientLibrary/Packet/Incoming/Lucera/` | Один класс на входящий пакет Lucera |
 | `Networking/Protocol/Lucera/LuceraWire.cs` | Кодирование c2s Lucera |
 | `Di/AppLifetimeScope.cs`, `Networking/GameClient.cs` | DI и версия протокола |
 | DTO в `ClientLibrary/Packet/Dto/Incoming/**` | Та же модель, что у ACIS. Конструктор принимает уже прочитанные поля |

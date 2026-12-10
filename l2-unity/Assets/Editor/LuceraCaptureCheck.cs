@@ -19,53 +19,26 @@ using UnityEngine;
 /// </summary>
 public static class LuceraCaptureCheck
 {
-    private static readonly Type P = typeof(Lucera166Protocol);
-
-    // opcode -> (descripción, función que parsea con un lector propio y devuelve los bytes sobrantes)
+    // opcode -> (descripción, el mismo lector, что стоит в ChronicleGameRegistry Lucera)
     private static Dictionary<int, KeyValuePair<string, Func<byte[], int>>> BuildMap()
     {
         var m = new Dictionary<int, KeyValuePair<string, Func<byte[], int>>>();
-        void Reader(int op, string method) =>
-            m[op] = new KeyValuePair<string, Func<byte[], int>>(method, raw =>
+        void Via(int op, string label) =>
+            m[op] = new KeyValuePair<string, Func<byte[], int>>(label, raw =>
             {
                 var r = new PacketReader(raw);
-                MethodInfo mi = P.GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static);
-                if (mi == null) throw new MissingMethodException(method);
-                mi.Invoke(null, new object[] { r });
+                if (!ChronicleGameRegistry.For(ChronicleProtocol.LuceraClassic166).TryRead((byte)op, r, out _))
+                {
+                    throw new InvalidOperationException("нет читателя Lucera 0x" + op.ToString("X2"));
+                }
+
                 return r.Remaining;
             });
-        void Wire(int op, string typeName) =>
-            m[op] = new KeyValuePair<string, Func<byte[], int>>("Wire<" + typeName + ">", raw =>
-            {
-                Type t = FindType(typeName);
-                var dto = (IWireDto)Activator.CreateInstance(t);
-                var r = new PacketReader(raw);
-                dto.ReadFrom(r);
-                return r.Remaining;
-            });
-        void WireThen(int op, string typeName, int trailing) =>
-            m[op] = new KeyValuePair<string, Func<byte[], int>>("WireThen<" + typeName + "," + trailing + ">", raw =>
-            {
-                MethodInfo g = P.GetMethod("ParseWireThen", BindingFlags.NonPublic | BindingFlags.Static)
-                    .MakeGenericMethod(FindType(typeName));
-                var r = new PacketReader(raw);
-                g.Invoke(null, new object[] { r, trailing });
-                return r.Remaining;
-            });
-        void ReadInts(int op, string what, int n) =>
-            m[op] = new KeyValuePair<string, Func<byte[], int>>(what, raw =>
-            {
-                var r = new PacketReader(raw);
-                for (int i = 0; i < n; i++) r.ReadI();
-                return r.Remaining;
-            });
-        void ReadInt(int op, string what) =>
-            m[op] = new KeyValuePair<string, Func<byte[], int>>(what, raw =>
-            {
-                var r = new PacketReader(raw);
-                r.ReadI();
-                return r.Remaining;
-            });
+        void Reader(int op, string method) => Via(op, method);
+        void Wire(int op, string typeName) => Via(op, typeName);
+        void WireThen(int op, string typeName, int trailing) => Via(op, typeName + "+" + trailing);
+        void ReadInts(int op, string what, int n) => Via(op, what);
+        void ReadInt(int op, string what) => Via(op, what);
 
         Reader(0x2E, "ParseKeyPacket");
         Reader(0xB2, "ParsePetInfo");
@@ -142,17 +115,6 @@ public static class LuceraCaptureCheck
         ReadInt(0x0F, "CharacterCreateSuccess(ReadI)");
         ReadInt(0x10, "CharacterCreateFail(ReadI)");
         return m;
-    }
-
-    private static Type FindType(string name)
-    {
-        foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
-        {
-            Type t = a.GetTypes().FirstOrDefault(x => x.Name == name);
-            if (t != null) return t;
-        }
-
-        throw new TypeLoadException(name);
     }
 
     private static string RepoRoot() =>

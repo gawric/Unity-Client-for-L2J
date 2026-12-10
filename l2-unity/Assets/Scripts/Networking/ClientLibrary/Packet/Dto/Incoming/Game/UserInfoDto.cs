@@ -18,12 +18,7 @@ public class UserInfoDto : IWireDto
 
     public void ReadFrom(PacketReader reader)
     {
-        int x = reader.ReadI();
-        int y = reader.ReadI();
-        int z = reader.ReadI();
-
-        //Vector3 unityPos = VectorUtils.ConvertPosToUnity(new Vector3(x,y,z));
-        _info.Identity.SetL2jPos(x, y, z);
+        PacketBlocks.ReadLocation(reader, _info.Identity);
         float heading = reader.ReadI();
         _info.Identity.OrigHeading = VectorUtils.HeadingToUnityQuaternionForNpc(heading);
         _info.Identity.Heading = Quaternion.Euler(0, _info.Identity.OrigHeading, 0); 
@@ -214,12 +209,8 @@ public class UserInfoDto : IWireDto
         // Debug.Log("BasePatakSpeed Spd" + attackSpeedMultiplier);
 
 
-        _info.Appearance.CollisionRadius = (float)reader.ReadD();
-        float collision = (float)reader.ReadD();
-        _info.Appearance.CollisionHeight = collision;
-        _info.Appearance.HairStyle = reader.ReadI();
-        _info.Appearance.HairColor = reader.ReadI();
-        _info.Appearance.Face = reader.ReadI();
+        PacketBlocks.ReadCollision(reader, _info.Appearance);
+        PacketBlocks.ReadHairFace(reader, _info.Appearance);
         int isGm = reader.ReadI();
         _info.Identity.Title = reader.ReadOtherS();
         //_info.Identity.Title = "My title";
@@ -236,17 +227,10 @@ public class UserInfoDto : IWireDto
 
         _info.Stats.PkKills = reader.ReadI();
         _info.Stats.PvpKills = reader.ReadI();
-        int cubics_size = reader.ReadSh();
-
         // Do NOT discard these: this short list is the ONLY place the client
         // ever learns which cubics exist. The native client stores it in
         // APawn::NCubicArray (+0x1674) via APawn::CheckCubicStatus(count, ids).
-        int[] cubicIds = new int[cubics_size];
-        for (int i = 0; i < cubics_size; i++)
-        {
-            cubicIds[i] = reader.ReadSh();
-        }
-        _info.Stats.Cubics = cubicIds;
+        _info.Stats.Cubics = PacketBlocks.ReadCubicIds(reader);
 
         byte isInPartyMatchRoom = reader.ReadB();
         int isInvisible = reader.ReadI();
