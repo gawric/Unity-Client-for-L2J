@@ -15,9 +15,9 @@ public class CharSelectedDto : IWireDto
         _info.Appearance = new PlayerAppearance();
     }
 
-    public static CharSelectedDto From(PlayerInfoInterlude info)
+    public CharSelectedDto(PlayerInfoInterlude info)
     {
-        return new CharSelectedDto { _info = info };
+        _info = info;
     }
 
     public void ReadFrom(PacketReader reader)

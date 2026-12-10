@@ -11,9 +11,15 @@ public class PledgeInfoDto : IWireDto
     public string ClanName => _clanName;
     public string AllyName => _allyName;
 
-    public static PledgeInfoDto From(int clanId, string clanName, string allyName)
+    public PledgeInfoDto()
     {
-        return new PledgeInfoDto { _clanId = clanId, _clanName = clanName, _allyName = allyName };
+    }
+
+    public PledgeInfoDto(int clanId, string clanName, string allyName)
+    {
+        _clanId = clanId;
+        _clanName = clanName;
+        _allyName = allyName;
     }
     public void ReadFrom(PacketReader reader)
     {

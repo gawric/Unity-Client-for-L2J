@@ -25,36 +25,11 @@ public class ItemListDto : IWireDto
         equip = new Dictionary<int, ItemInstance>();
     }
 
-    public void SetShowWindow(bool value)
+    public ItemListDto(bool window, Dictionary<int, ItemInstance> parsedItems, Dictionary<int, ItemInstance> parsedEquip)
     {
-        showWindow = value;
-    }
-
-    public void AddParsedItem(ItemInstance item)
-    {
-        if (item == null)
-        {
-            return;
-        }
-
-        if (item.Equipped)
-        {
-            if (!equip.ContainsKey(item.ObjectId))
-            {
-                equip.Add(item.ObjectId, item);
-            }
-        }
-        else
-        {
-            if (!items.ContainsKey(item.ObjectId))
-            {
-                items.Add(item.ObjectId, item);
-            }
-        }
-    }
-
-    public void FinishParsedItems()
-    {
+        showWindow = window;
+        items = parsedItems ?? new Dictionary<int, ItemInstance>();
+        equip = parsedEquip ?? new Dictionary<int, ItemInstance>();
         _adenaCount = GetAdenaCount(items.Values.ToList());
     }
 

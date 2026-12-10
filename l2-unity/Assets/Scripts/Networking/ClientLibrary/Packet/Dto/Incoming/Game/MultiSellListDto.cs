@@ -21,18 +21,23 @@ public class MultiSellListDto : IWireDto
         _listMultisell = new List<MultiSellData>();
     }
 
-    public MultiSellListDto(int listId, int page, int pageSize, int finished) : this()
+    public MultiSellListDto(int listId, int page, int pageSize, int finished, List<MultiSellData> entries) : this()
     {
         _listId = listId;
         _page = page;
         _pageSize = pageSize;
         _finished = finished;
-    }
+        if (entries == null)
+        {
+            return;
+        }
 
-    public void AddEntry(MultiSellData data)
-    {
-        _listMultisell.Add(data);
-        _listOnlyItem.AddRange(data.ProductList);
+        _listMultisell.AddRange(entries);
+        for (int i = 0; i < entries.Count; i++)
+        {
+            _listOnlyItem.AddRange(entries[i].ProductList);
+        }
+
         _size = _listMultisell.Count;
     }
 

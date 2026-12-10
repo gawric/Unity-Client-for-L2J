@@ -16,11 +16,14 @@ public class WarehouseDepositListDto : IWireDto
         _items = new List<Product>();
     }
 
-    public static WarehouseDepositListDto From(int whType, int adena, List<Product> products)
+    public WarehouseDepositListDto(int whType, int adena, List<Product> products) : this()
     {
-        WarehouseDepositListDto dto = new WarehouseDepositListDto { _whType = whType, _playerAdena = adena };
-        if (products != null) dto._items.AddRange(products);
-        return dto;
+        _whType = whType;
+        _playerAdena = adena;
+        if (products != null)
+        {
+            _items.AddRange(products);
+        }
     }
 
     public void ReadFrom(PacketReader reader)

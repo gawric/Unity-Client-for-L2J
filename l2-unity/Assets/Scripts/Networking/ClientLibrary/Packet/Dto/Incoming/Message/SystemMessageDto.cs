@@ -10,9 +10,14 @@ public class SystemMessageDto : IWireDto
     public SMParam[] Params { get { return _params; } }
     public int Id { get { return _smId; } }
 
-    public static SystemMessageDto From(int id, SMParam[] parameters)
+    public SystemMessageDto()
     {
-        return new SystemMessageDto { _smId = id, _params = parameters };
+    }
+
+    public SystemMessageDto(int id, SMParam[] parameters)
+    {
+        _smId = id;
+        _params = parameters;
     }
 
     

@@ -16,17 +16,18 @@ public class NpcSayDto : IWireDto
     public CreatureMessage NpcMessage { get => message; }
     
 
-    /// <summary>Factory para protocolos con otro layout (Lucera 166). No afecta a ReadFrom.</summary>
-    public static NpcSayDto From(int objectId, int textType, int npcId, string text)
+    public NpcSayDto()
     {
-        NpcSayDto dto = new NpcSayDto();
-        dto._objectId = objectId;
-        dto._textType = textType;
-        dto._npcId = npcId;
-        dto._textMessage = text;
+    }
+
+    public NpcSayDto(int objectId, int textType, int npcId, string text)
+    {
+        _objectId = objectId;
+        _textType = textType;
+        _npcId = npcId;
+        _textMessage = text;
         NpcName npcName = NpcNameTable.Instance.GetNpcName(npcId);
-        dto.CreateMessage(textType, text, npcName != null ? npcName.Name : "");
-        return dto;
+        CreateMessage(textType, text, npcName != null ? npcName.Name : "");
     }
 
     public void ReadFrom(PacketReader reader)

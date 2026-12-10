@@ -402,7 +402,8 @@ public sealed class Lucera166Protocol : IProtocol
                 return model != null;
 
             case ActionFailOpcode:
-                model = ActionFailedDto.From(reader.ReadI());
+                reader.ReadI();
+                model = new ActionFailedDto();
                 return model != null;
 
             case TargetUnselectedOpcode:
@@ -476,7 +477,7 @@ public sealed class Lucera166Protocol : IProtocol
 
             case TutorialShowHtmlOpcode:
                 reader.ReadI();
-                model = TutorialShowHtmlDto.From(reader.ReadOtherS());
+                model = new TutorialShowHtmlDto(reader.ReadOtherS());
                 return true;
 
             case ChooseInventoryItemOpcode:
@@ -658,11 +659,11 @@ public sealed class Lucera166Protocol : IProtocol
                 return model != null;
 
             case CharacterCreateSuccessOpcode:
-                model = CharCreateOkDto.From(reader.ReadI() == 1);
+                model = new CharCreateOkDto(reader.ReadI() == 1);
                 return true;
 
             case CharacterCreateFailOpcode:
-                model = CharCreateFailDto.From(reader.ReadI());
+                model = new CharCreateFailDto(reader.ReadI());
                 return true;
 
             default:
@@ -690,7 +691,7 @@ public sealed class Lucera166Protocol : IProtocol
         reader.ReadB(); // mask
         reader.ReadB();
         reader.ReadB();
-        InterludeKeyDto dto = InterludeKeyDto.From(auth, BitConverter.GetBytes(key), true, 0);
+        InterludeKeyDto dto = new InterludeKeyDto(auth, BitConverter.GetBytes(key), true, 0);
         ActivateKey(dto);
         return dto;
     }
@@ -972,57 +973,84 @@ public sealed class Lucera166Protocol : IProtocol
             if (first) { text = part; first = false; }
         }
 
-        return NpcSayDto.From(objectId, chatType, npcId, text);
+        return new NpcSayDto(objectId, chatType, npcId, text);
     }
 
     private static ShortCutRegisterDto ParseShortCutRegister(PacketReader reader)
     {
-        return ShortCutRegisterDto.From(ParseShortcutEntry(reader));
+        return new ShortCutRegisterDto(ParseShortcutEntry(reader));
     }
 
     private static InventoryUpdateDto ParseInventoryUpdate(PacketReader reader)
     {
-        InventoryUpdateDto dto = new InventoryUpdateDto();
         reader.ReadB(); // F2
         reader.ReadI(); // size
         int count = reader.ReadI();
+        Dictionary<int, ItemInstance> items = new Dictionary<int, ItemInstance>();
+        Dictionary<int, ItemInstance> equip = new Dictionary<int, ItemInstance>();
         for (int i = 0; i < count; i++)
         {
             int lastChange = reader.ReadSh();
             ItemInstance item = ParseItem(reader);
-            dto.AddParsedItem(item, lastChange);
+            if (item == null)
+            {
+                continue;
+            }
+
+            item.LastChange = lastChange;
+            if (item.Equipped)
+            {
+                equip[item.ObjectId] = item;
+            }
+            else
+            {
+                items[item.ObjectId] = item;
+            }
         }
 
-        return dto;
+        return new InventoryUpdateDto(items, equip);
     }
 
     private static ItemListDto ParseItemList(PacketReader reader)
     {
-        ItemListDto dto = new ItemListDto();
         // Lucera 166 (ItemList.java): C sendType; 1 = cabecera (D showWindow, D size) SIN ítems;
         // 2 = D size, D size + los ítems. El cliente recibe primero el 1 y después el 2.
         int sendType = reader.ReadB();
+        bool showWindow;
         int itemCount;
         if (sendType == 1)
         {
-            bool showWindow = reader.ReadI() != 0;
-            dto.SetShowWindow(showWindow);
+            showWindow = reader.ReadI() != 0;
             reader.ReadI(); // size total
             itemCount = 0;
         }
         else
         {
-            dto.SetShowWindow(false);
+            showWindow = false;
             reader.ReadI(); // size
             itemCount = reader.ReadI();
         }
 
+        Dictionary<int, ItemInstance> items = new Dictionary<int, ItemInstance>();
+        Dictionary<int, ItemInstance> equip = new Dictionary<int, ItemInstance>();
         for (int i = 0; i < itemCount; i++)
         {
             ItemInstance item = ParseItem(reader);
-            if (item != null)
+            if (item == null)
             {
-                dto.AddParsedItem(item);
+                continue;
+            }
+
+            if (item.Equipped)
+            {
+                if (!equip.ContainsKey(item.ObjectId))
+                {
+                    equip.Add(item.ObjectId, item);
+                }
+            }
+            else if (!items.ContainsKey(item.ObjectId))
+            {
+                items.Add(item.ObjectId, item);
             }
         }
 
@@ -1033,8 +1061,7 @@ public sealed class Lucera166Protocol : IProtocol
             for (int i = 0; i < extra; i++) reader.ReadI();
         }
 
-        dto.FinishParsedItems();
-        return dto;
+        return new ItemListDto(showWindow, items, equip);
     }
 
     private static ItemInstance ParseItem(PacketReader reader)
@@ -1211,7 +1238,7 @@ public sealed class Lucera166Protocol : IProtocol
             required.Add(new RequiredSkillInfo(type, itemId, (int)itemCount, unk));
         }
 
-        return AcquireSkillInfoDto.From(id, level, (int)cost, 0, required);
+        return new AcquireSkillInfoDto(id, level, (int)cost, 0, required);
     }
 
     private static CreatureSayDto ParseSay2(PacketReader reader)
@@ -1223,7 +1250,7 @@ public sealed class Lucera166Protocol : IProtocol
         {
             reader.ReadI(); // id del mensaje de sistema
             reader.ReadI();
-            return CreatureSayDto.From(objectId, chatType, string.Empty, string.Empty);
+            return new CreatureSayDto(objectId, chatType, string.Empty, string.Empty);
         }
 
         string sender = reader.ReadOtherS();
@@ -1234,7 +1261,7 @@ public sealed class Lucera166Protocol : IProtocol
             text = reader.ReadOtherS();
             int flags = reader.ReadB();
             if ((flags & 0x10) == 0) reader.ReadB();
-            return CreatureSayDto.From(objectId, chatType, sender, text);
+            return new CreatureSayDto(objectId, chatType, sender, text);
         }
 
         int tail = chatType == 4 || chatType == 9 ? 1 : 0; // CLAN/ALLIANCE terminan con C 0
@@ -1246,7 +1273,7 @@ public sealed class Lucera166Protocol : IProtocol
         }
 
         if (tail == 1) reader.ReadB();
-        return CreatureSayDto.From(objectId, chatType, sender, text);
+        return new CreatureSayDto(objectId, chatType, sender, text);
     }
 
     private static WarehouseDepositListDto ParseWarehouseDeposit(PacketReader reader)
@@ -1281,7 +1308,7 @@ public sealed class Lucera166Protocol : IProtocol
             }
         }
 
-        return WarehouseDepositListDto.From(whType, adena, products);
+        return new WarehouseDepositListDto(whType, adena, products);
     }
 
     private static WarehouseWithdrawListDto ParseWarehouseWithdraw(PacketReader reader)
@@ -1316,7 +1343,7 @@ public sealed class Lucera166Protocol : IProtocol
             }
         }
 
-        return WarehouseWithdrawListDto.From(whType, adena, products);
+        return new WarehouseWithdrawListDto(whType, adena, products);
     }
 
     private static PackageSendableListDto ParsePackageSendable(PacketReader reader)
@@ -1350,7 +1377,7 @@ public sealed class Lucera166Protocol : IProtocol
             }
         }
 
-        return PackageSendableListDto.From(playerObject, adena, products);
+        return new PackageSendableListDto(playerObject, adena, products);
     }
 
     private static MultiSellListDto ParseMultiSellList(PacketReader reader)
@@ -1365,7 +1392,7 @@ public sealed class Lucera166Protocol : IProtocol
         reader.ReadB();
         reader.ReadB();
         reader.ReadI();
-        MultiSellListDto dto = new MultiSellListDto(listId, page, pageSize, 0);
+        List<MultiSellData> entries = new List<MultiSellData>(count);
         for (int e = 0; e < count; e++)
         {
             reader.ReadI(); // entry id
@@ -1411,10 +1438,10 @@ public sealed class Lucera166Protocol : IProtocol
                 ingredients.Add(new Ingredient(itemId, type2, itemCount, enchant));
             }
 
-            dto.AddEntry(new MultiSellData(products, ingredients));
+            entries.Add(new MultiSellData(products, ingredients));
         }
 
-        return dto;
+        return new MultiSellListDto(listId, page, pageSize, 0, entries);
     }
 
     private static void ReadMultiSellElements(PacketReader reader)
@@ -1441,7 +1468,7 @@ public sealed class Lucera166Protocol : IProtocol
             }
         }
 
-        return BuyListSeedDto.From(manorId, money, products);
+        return new BuyListSeedDto(manorId, money, products);
     }
 
     private static ShopPreviewListDto ParseShopPreviewList(PacketReader reader)
@@ -1460,7 +1487,7 @@ public sealed class Lucera166Protocol : IProtocol
             products.Add(new Product(0, 0, 1, type2, 0, 0, 0, (int)price, itemId));
         }
 
-        return ShopPreviewListDto.From(money, listId, products);
+        return new ShopPreviewListDto(money, listId, products);
     }
 
     private static DieDto ParseDie(PacketReader reader)
@@ -1478,7 +1505,7 @@ public sealed class Lucera166Protocol : IProtocol
         reader.ReadB();
         reader.ReadI();
         reader.ReadI();
-        return DieDto.From(objectId, toVillage != 0, sweep != 0, fixedRes != 0);
+        return new DieDto(objectId, toVillage != 0, sweep != 0, fixedRes != 0);
     }
 
     private static SpawnItemDto ParseSpawnItem(PacketReader reader)
@@ -1494,7 +1521,7 @@ public sealed class Lucera166Protocol : IProtocol
         reader.ReadB();
         reader.ReadB();
         reader.ReadB();
-        return SpawnItemDto.From(objectId, itemId, x, y, z, stackable != 0, count, unknown);
+        return new SpawnItemDto(objectId, itemId, x, y, z, stackable != 0, count, unknown);
     }
 
     private static DropItemDto ParseDropItem(PacketReader reader)
@@ -1511,7 +1538,7 @@ public sealed class Lucera166Protocol : IProtocol
         reader.ReadB();
         reader.ReadB();
         reader.ReadB();
-        return DropItemDto.From(charObjId, objectId, itemId, x, y, z, stackable != 0, count, unknown);
+        return new DropItemDto(charObjId, objectId, itemId, x, y, z, stackable != 0, count, unknown);
     }
 
     private static GetItemDto ParseGetItem(PacketReader reader)
@@ -1521,7 +1548,7 @@ public sealed class Lucera166Protocol : IProtocol
         int x = reader.ReadI();
         int y = reader.ReadI();
         int z = reader.ReadI();
-        return GetItemDto.From(playerId, objectId, x, y, z);
+        return new GetItemDto(playerId, objectId, x, y, z);
     }
 
     private static CharInfoDto ParseCharInfo(PacketReader reader)
@@ -1630,7 +1657,11 @@ public sealed class Lucera166Protocol : IProtocol
         reader.ReadB();
         reader.ReadB();
 
-        dto.SetPacketMeta(packetRace, packetClassFirst, packetClassSecond, alikeDead, mount);
+        dto.PacketRace = packetRace;
+        dto.PacketClassFirst = packetClassFirst;
+        dto.PacketClassSecond = packetClassSecond;
+        dto.AlikeDead = alikeDead;
+        dto.MountType = mount;
         return dto;
     }
 
@@ -1661,7 +1692,7 @@ public sealed class Lucera166Protocol : IProtocol
         int tx = reader.ReadI();
         int ty = reader.ReadI();
         int tz = reader.ReadI();
-        return AttackDto.From(
+        return new AttackDto(
             attacker, target, damage, flags, attackerPos,
             VectorUtils.ConvertPosToUnity(new UnityEngine.Vector3(tx, ty, tz)), hits);
     }
@@ -1674,7 +1705,7 @@ public sealed class Lucera166Protocol : IProtocol
         reader.ReadI();
         reader.ReadI();
         reader.ReadI();
-        return MyTargetSelectDto.From(target, 0);
+        return new MyTargetSelectDto(target, 0);
     }
 
     private static MagicSkillUseDto ParseMagicSkillUse(PacketReader reader)
@@ -1697,7 +1728,7 @@ public sealed class Lucera166Protocol : IProtocol
         int targetZ = reader.ReadI();
         reader.ReadI();
         reader.ReadI();
-        return MagicSkillUseDto.From(
+        return new MagicSkillUseDto(
             caster, target, skillId, skillLevel, hitTime, reuse,
             VectorUtils.ConvertPosToUnity(new UnityEngine.Vector3(x, y, z)),
             VectorUtils.ConvertPosToUnity(new UnityEngine.Vector3(targetX, targetY, targetZ)));
@@ -1716,7 +1747,7 @@ public sealed class Lucera166Protocol : IProtocol
             targets[i] = reader.ReadI();
         }
 
-        return MagicSkillLaunchedDto.From(caster, skillId, skillLevel, targets);
+        return new MagicSkillLaunchedDto(caster, skillId, skillLevel, targets);
     }
 
     private static TradeStartDto ParseTradeStart(PacketReader reader)
@@ -1730,7 +1761,7 @@ public sealed class Lucera166Protocol : IProtocol
             reader.ReadB();
             reader.ReadSh();
             reader.ReadB();
-            return TradeStartDto.From(player, new List<ItemInstance>());
+            return new TradeStartDto(player, new List<ItemInstance>());
         }
 
         int playerId = reader.ReadI();
@@ -1747,7 +1778,7 @@ public sealed class Lucera166Protocol : IProtocol
             }
         }
 
-        return TradeStartDto.From(playerId, items);
+        return new TradeStartDto(playerId, items);
     }
 
     private static PledgeShowMemberListAllDto ParsePledgeAll(PacketReader reader)
@@ -1787,7 +1818,7 @@ public sealed class Lucera166Protocol : IProtocol
             members.Add(new ClanMember(name, memberLevel, classId, sex, race, online, sponsor));
         }
 
-        return PledgeShowMemberListAllDto.From(
+        return new PledgeShowMemberListAllDto(
             isMainClan, clanId, subUnitId, subUnitName, leaderName, requestId,
             crestId, level, castle, hideout, rank, reputation, disband,
             allyId, allyName, allyCrest, war == 1, members);
@@ -1803,7 +1834,7 @@ public sealed class Lucera166Protocol : IProtocol
         int online = reader.ReadI();
         int pledgeType = reader.ReadI();
         int sponsor = reader.ReadI();
-        return PledgeShowMemberListUpdateDto.From(name, level, classId, sex, 0, online, pledgeType, sponsor);
+        return new PledgeShowMemberListUpdateDto(name, level, classId, sex, 0, online, pledgeType, sponsor);
     }
 
     private static PledgeShowMemberListAddDto ParsePledgeMemberAdd(PacketReader reader)
@@ -1815,7 +1846,7 @@ public sealed class Lucera166Protocol : IProtocol
         int pledgeType = reader.ReadI();
         int race = reader.ReadI();
         int sex = reader.ReadI();
-        return PledgeShowMemberListAddDto.From(name, level, classId, online, pledgeType, race, sex);
+        return new PledgeShowMemberListAddDto(name, level, classId, online, pledgeType, race, sex);
     }
 
     // PetInfo.java (Lucera 166). Llena los mismos campos que NpcInfoDto.ReadPet (layout Interlude),
@@ -1890,7 +1921,7 @@ public sealed class Lucera166Protocol : IProtocol
         int clanId = reader.ReadI();
         string clanName = reader.ReadOtherS();
         string allyName = reader.ReadOtherS();
-        return PledgeInfoDto.From(clanId, clanName, allyName);
+        return new PledgeInfoDto(clanId, clanName, allyName);
     }
 
     private static MyTargetSelectDto ParseMyTargetSelected(PacketReader reader)
@@ -1899,7 +1930,7 @@ public sealed class Lucera166Protocol : IProtocol
         int targetId = reader.ReadI();
         int color = reader.ReadSh();
         reader.ReadI(); // unknown
-        return MyTargetSelectDto.From(targetId, color);
+        return new MyTargetSelectDto(targetId, color);
     }
 
     private static EtcStatusUpdateDto ParseEtcStatusUpdate(PacketReader reader)
@@ -1921,7 +1952,7 @@ public sealed class Lucera166Protocol : IProtocol
         int level = reader.ReadSh();
         reader.ReadSh(); // sub level
         int duration = reader.ReadI();
-        return ShortBuffStatusUpdateDto.From(id, level, duration);
+        return new ShortBuffStatusUpdateDto(id, level, duration);
     }
 
     private static SystemMessageDto ParseSystemMessage(PacketReader reader)
@@ -1971,7 +2002,7 @@ public sealed class Lucera166Protocol : IProtocol
             parameters[i] = param;
         }
 
-        return SystemMessageDto.From(id, parameters);
+        return new SystemMessageDto(id, parameters);
     }
 
     private static UserInfoDto ParseUserInfo(PacketReader reader)
@@ -2221,7 +2252,7 @@ public sealed class Lucera166Protocol : IProtocol
             for (int i = 0; i < 6; i++) reader.ReadI();
         }
 
-        return UserInfoDto.From(info);
+        return new UserInfoDto(info);
     }
 
     private static string ReadSizedString(PacketReader reader)
@@ -2405,6 +2436,6 @@ public sealed class Lucera166Protocol : IProtocol
         reader.ReadB(28);
         reader.ReadI();
 
-        return CharSelectedDto.From(info);
+        return new CharSelectedDto(info);
     }
 }

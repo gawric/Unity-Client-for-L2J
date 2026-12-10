@@ -16,11 +16,14 @@ public class WarehouseWithdrawListDto : IWireDto
         _items = new List<Product>();
     }
 
-    public static WarehouseWithdrawListDto From(int whType, int adena, List<Product> products)
+    public WarehouseWithdrawListDto(int whType, int adena, List<Product> products) : this()
     {
-        WarehouseWithdrawListDto dto = new WarehouseWithdrawListDto { _whType = whType, _playerAdena = adena };
-        if (products != null) dto._items.AddRange(products);
-        return dto;
+        _whType = whType;
+        _playerAdena = adena;
+        if (products != null)
+        {
+            _items.AddRange(products);
+        }
     }
 
     public void ReadFrom(PacketReader reader)

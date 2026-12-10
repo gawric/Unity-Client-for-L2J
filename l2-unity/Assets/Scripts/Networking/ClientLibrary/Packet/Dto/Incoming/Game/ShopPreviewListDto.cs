@@ -15,19 +15,14 @@ public class ShopPreviewListDto : IWireDto
         _listProduct = new List<Product>();
     }
 
-    public static ShopPreviewListDto From(int money, int listId, List<Product> products)
+    public ShopPreviewListDto(int money, int listId, List<Product> products) : this()
     {
-        ShopPreviewListDto dto = new ShopPreviewListDto
-        {
-            _money = money,
-            _listId = listId,
-        };
+        _money = money;
+        _listId = listId;
         if (products != null)
         {
-            dto._listProduct.AddRange(products);
+            _listProduct.AddRange(products);
         }
-
-        return dto;
     }
 
     public void ReadFrom(PacketReader reader)

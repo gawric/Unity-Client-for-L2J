@@ -19,22 +19,10 @@ public class InventoryUpdateDto : IWireDto
         equipItems = new Dictionary<int, ItemInstance>();
     }
 
-    public void AddParsedItem(ItemInstance item, int lastChange)
+    public InventoryUpdateDto(Dictionary<int, ItemInstance> parsedItems, Dictionary<int, ItemInstance> parsedEquip)
     {
-        if (item == null)
-        {
-            return;
-        }
-
-        item.LastChange = lastChange;
-        if (item.Equipped)
-        {
-            equipItems[item.ObjectId] = item;
-        }
-        else
-        {
-            items[item.ObjectId] = item;
-        }
+        items = parsedItems ?? new Dictionary<int, ItemInstance>();
+        equipItems = parsedEquip ?? new Dictionary<int, ItemInstance>();
     }
 
     public void ReadFrom(PacketReader reader)

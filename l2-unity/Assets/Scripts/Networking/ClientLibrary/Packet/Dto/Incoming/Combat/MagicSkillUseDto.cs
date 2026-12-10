@@ -44,29 +44,29 @@ public class MagicSkillUseDto : IWireDto
 
     public Skillgrp SkillGrp { get => _skillGrp; }
 
-    public static MagicSkillUseDto From(
+    public MagicSkillUseDto()
+    {
+    }
+
+    public MagicSkillUseDto(
         int attackerId, int targetId, int skillId, int skillLevel,
         int hitTime, int reuseDelay, Vector3 attackerPos, Vector3 targetPos)
     {
-        MagicSkillUseDto dto = new MagicSkillUseDto
-        {
-            _attackerObjId = attackerId,
-            _targetObjId = targetId,
-            _skillId = skillId,
-            _skilllvl = skillLevel,
-            _hittime = hitTime,
-            _reusedelay = reuseDelay,
-            _attackerPos = attackerPos,
-            _targetPos = targetPos,
-        };
-        dto._aX = (int)attackerPos.x;
-        dto._aY = (int)attackerPos.y;
-        dto._aZ = (int)attackerPos.z;
-        dto._tX = (int)targetPos.x;
-        dto._tY = (int)targetPos.y;
-        dto._tZ = (int)targetPos.z;
-        dto._skillGrp = SkillgrpTable.Instance.GetSkill(skillId, skillLevel);
-        return dto;
+        _attackerObjId = attackerId;
+        _targetObjId = targetId;
+        _skillId = skillId;
+        _skilllvl = skillLevel;
+        _hittime = hitTime;
+        _reusedelay = reuseDelay;
+        _attackerPos = attackerPos;
+        _targetPos = targetPos;
+        _aX = (int)attackerPos.x;
+        _aY = (int)attackerPos.y;
+        _aZ = (int)attackerPos.z;
+        _tX = (int)targetPos.x;
+        _tY = (int)targetPos.y;
+        _tZ = (int)targetPos.z;
+        _skillGrp = SkillgrpTable.Instance.GetSkill(skillId, skillLevel);
     }
 
     

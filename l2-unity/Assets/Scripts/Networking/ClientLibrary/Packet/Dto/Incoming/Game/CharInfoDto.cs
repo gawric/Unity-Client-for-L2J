@@ -10,11 +10,11 @@ public class CharInfoDto : IWireDto
     public PlayerStatus Status { get; private set; }
     public PlayerStats Stats { get; private set; }
     public PlayerAppearance Appearance { get; private set; }
-    public bool AlikeDead { get; private set; }
-    public byte MountType { get; private set; }
-    public int PacketRace { get; private set; }
-    public int PacketClassFirst { get; private set; }
-    public int PacketClassSecond { get; private set; }
+    public bool AlikeDead { get; internal set; }
+    public byte MountType { get; internal set; }
+    public int PacketRace { get; internal set; }
+    public int PacketClassFirst { get; internal set; }
+    public int PacketClassSecond { get; internal set; }
 
     public CharInfoDto()
     {
@@ -22,15 +22,6 @@ public class CharInfoDto : IWireDto
         Status = new PlayerStatus();
         Stats = new PlayerStats();
         Appearance = new PlayerAppearance();
-    }
-
-    public void SetPacketMeta(int race, int classFirst, int classSecond, bool alikeDead, byte mountType)
-    {
-        PacketRace = race;
-        PacketClassFirst = classFirst;
-        PacketClassSecond = classSecond;
-        AlikeDead = alikeDead;
-        MountType = mountType;
     }
 
     public void ReadFrom(PacketReader reader)

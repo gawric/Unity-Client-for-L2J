@@ -12,11 +12,18 @@ public class BuyListSeedDto : IWireDto
     public List<Product> List{ get => _list;}
     public int CurrentMoney { get => _money; }
 
-    public static BuyListSeedDto From(int manorId, int money, List<Product> products)
+    public BuyListSeedDto()
     {
-        BuyListSeedDto dto = new BuyListSeedDto { _manorId = manorId, _money = money };
-        if (products != null) dto._list.AddRange(products);
-        return dto;
+    }
+
+    public BuyListSeedDto(int manorId, int money, List<Product> products)
+    {
+        _manorId = manorId;
+        _money = money;
+        if (products != null)
+        {
+            _list.AddRange(products);
+        }
     }
 
     

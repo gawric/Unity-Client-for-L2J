@@ -5,7 +5,7 @@
 1. **ACIS — профиль по умолчанию.** DTO, опкоды, `GameServerPacketType`, `GameClientPacketType` и поток Interlude не меняются ради Lucera.
 2. Lucera живёт **рядом**: `ServerProfile` / `IProtocolFactory` → `Lucera166Protocol`. Никаких `if (lucera)` в менеджерах.
 3. Источник истины для Lucera — код сервера (`writeImpl` / `readImpl`). Поля не придумываются и не копируются из Interlude.
-4. В DTO добавляются только фабрики / конструкторы; `ReadFrom` не меняется.
+4. Байтвы Lucera читает `Lucera166Protocol`. В DTO попадает уже собранная модель через конструктор. `ReadFrom` ACIS не меняется.
 5. Профиль выбирается явно (`-serverProfile lucera`); автоопределения нет — authserver не сообщает хронику.
 
 ## Файлы
@@ -18,7 +18,7 @@
 | `Networking/Protocol/Lucera/Lucera166Protocol.cs` | Разбор s2c Lucera → существующие DTO |
 | `Networking/Protocol/Lucera/LuceraWire.cs` | Кодирование c2s Lucera |
 | `Di/AppLifetimeScope.cs`, `Networking/GameClient.cs` | DI и версия протокола |
-| DTO в `ClientLibrary/Packet/Dto/Incoming/**` | Только фабрики `From(...)` |
+| DTO в `ClientLibrary/Packet/Dto/Incoming/**` | Та же модель, что у ACIS. Конструктор принимает уже прочитанные поля |
 | `Networking/UnityAutoLogin.cs` | Автотест (только при наличии `Temp/autologin.request`) |
 
 ## Отличия формата (примеры)

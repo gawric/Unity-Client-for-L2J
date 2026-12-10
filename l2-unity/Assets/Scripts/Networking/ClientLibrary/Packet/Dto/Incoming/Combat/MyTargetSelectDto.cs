@@ -12,12 +12,14 @@ public class MyTargetSelectDto : IWireDto
     public int ObjectId { get => _objectId; }
     public string Color { get => _color; }
 
-    public static MyTargetSelectDto From(int objectId, int colorCode)
+    public MyTargetSelectDto()
     {
-        MyTargetSelectDto dto = new MyTargetSelectDto();
-        dto._objectId = objectId;
-        dto._color = dto.ParceColor(colorCode);
-        return dto;
+    }
+
+    public MyTargetSelectDto(int objectId, int colorCode)
+    {
+        _objectId = objectId;
+        _color = ParceColor(colorCode);
     }
 
     public void ReadFrom(PacketReader reader)

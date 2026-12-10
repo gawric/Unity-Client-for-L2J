@@ -3,9 +3,13 @@ public class TutorialShowHtmlDto : IWireDto
     private string _html;
     public string Html => _html;
 
-    public static TutorialShowHtmlDto From(string html)
+    public TutorialShowHtmlDto()
     {
-        return new TutorialShowHtmlDto { _html = html };
+    }
+
+    public TutorialShowHtmlDto(string html)
+    {
+        _html = html;
     }
 
     

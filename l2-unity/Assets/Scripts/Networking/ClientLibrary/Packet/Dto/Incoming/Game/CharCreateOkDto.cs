@@ -7,9 +7,13 @@ public class CharCreateOkDto : IWireDto
     private bool _isCreate = false;
     public bool IsCreate { get { return _isCreate; } }
 
-    public static CharCreateOkDto From(bool isCreate)
+    public CharCreateOkDto()
     {
-        return new CharCreateOkDto { _isCreate = isCreate };
+    }
+
+    public CharCreateOkDto(bool isCreate)
+    {
+        _isCreate = isCreate;
     }
 
     public void ReadFrom(PacketReader reader)

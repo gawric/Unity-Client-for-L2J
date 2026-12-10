@@ -7,9 +7,13 @@ public class CharCreateFailDto : IWireDto
     private string  _text = "";
     public string Text { get { return _text; } }
 
-    public static CharCreateFailDto From(int reason)
+    public CharCreateFailDto()
     {
-        return new CharCreateFailDto { _text = ErrorType.GetErrorText(reason) };
+    }
+
+    public CharCreateFailDto(int reason)
+    {
+        _text = ErrorType.GetErrorText(reason);
     }
 
     public void ReadFrom(PacketReader reader)

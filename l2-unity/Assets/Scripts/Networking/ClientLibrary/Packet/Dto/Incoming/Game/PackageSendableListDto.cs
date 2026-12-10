@@ -17,15 +17,14 @@ public class PackageSendableListDto : IWireDto
         _items = new List<Product>();
     }
 
-    public static PackageSendableListDto From(int playerObject, int adena, List<Product> products)
+    public PackageSendableListDto(int playerObject, int adena, List<Product> products) : this()
     {
-        PackageSendableListDto dto = new PackageSendableListDto
+        _playerObject = playerObject;
+        _playerAdena = adena;
+        if (products != null)
         {
-            _playerObject = playerObject,
-            _playerAdena = adena,
-        };
-        if (products != null) dto._items.AddRange(products);
-        return dto;
+            _items.AddRange(products);
+        }
     }
 
     public void ReadFrom(PacketReader reader)
