@@ -109,7 +109,7 @@ public class EffectManager : MonoBehaviour
         if (data.useWeaponShot)
         {
             Gear gear = target != null ? target.GetComponentInParent<Gear>() : null;
-            BaseEffect listed = WeaponShotTable.Instance.ResolvePrefab(gear, data.spiritShot);
+            BaseEffect listed = WeaponShotTable.Instance.ResolvePrefab(gear, data.spiritShot, data.id);
             if (listed != null)
                 return listed;
         }
@@ -158,13 +158,14 @@ public class EffectManager : MonoBehaviour
             // $"effectId={id} point={point} dir={impactDirection}");
 
         var data = database != null ? database.effects.Find(e => e.id == id) : null;
+        bool traceSoulshot = id == 99998 || (id >= 99991 && id <= 99994);
 
         if (data == null || data.prefab == null || _activeEffectsContainer == null)
         {
-            // Debug.LogWarning(
-                // $"[HIT_FX] 7.EffectManager SKIP Play failed effectId={id} " +
-                // $"dataNull={data == null} prefabNull={data == null || data.prefab == null} " +
-                // $"containerNull={_activeEffectsContainer == null}");
+            if (traceSoulshot)
+                Debug.LogWarning(
+                    $"[L2SHOTGRADE] spawn aborted id={id} data={data != null} " +
+                    $"prefab={data != null && data.prefab != null} container={_activeEffectsContainer != null}");
             return;
         }
 
@@ -230,9 +231,11 @@ public class EffectManager : MonoBehaviour
         // EffectDoublePlayLog.TrackManagerPlay(id, data.prefab != null ? data.prefab.name : "null");
 #endif
         instance.Play();
-        // Debug.Log(
-            // $"[HIT_FX] 7.EffectManager PLAY OK spawn#{_impactSpawnCounter} effectId={id} " +
-            // $"prefab={data.prefab.name} point={point}");
+        if (traceSoulshot)
+            Debug.Log(
+                $"[L2SHOTGRADE] spawned id={id} prefab={data.prefab.name} " +
+                $"active={instance.gameObject.activeInHierarchy} point={point} " +
+                $"renderers={instance.GetComponentsInChildren<Renderer>(true).Length}");
     }
 
     private static Vector3 hitPointFlat(Vector3 v)

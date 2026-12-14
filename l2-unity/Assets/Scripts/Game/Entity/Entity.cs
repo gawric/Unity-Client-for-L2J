@@ -143,6 +143,8 @@ public class Entity : MonoBehaviour {
     public EntityIdentity Identity { get => _identityInterlude; set => _identityInterlude = value; }
 
     public bool IsSoulshotCharged {get;set;}
+    // Attack Hit flags: 0=NG, 1=D, 2=C, 3=B, 4=A.
+    public int SoulshotGrade { get; set; }
     public int TargetId { get => _targetId; set => _targetId = value; }
 
     public Transform LastTarget { get { return _lastTarget; } set { _lastTarget = value; } }

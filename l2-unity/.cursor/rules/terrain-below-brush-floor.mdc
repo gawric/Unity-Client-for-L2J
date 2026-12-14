@@ -1,0 +1,17 @@
+---
+description: Heightmap stays below interior brush floors
+alwaysApply: true
+---
+
+# Interior floors and the heightmap
+
+The heightmap is the outdoor landscape. A building interior is a brush. On 20_18 the landscape under the temple is about y=-71.5, and the cellar floor brush is y=-81.2.
+
+PlayerStart Z is the pawn, not the floor. This login is UE Z=-4178, Unity y=-79.58, about 84 UU (1.6 m) above the brush floor. Never flatten the heightmap, the grass, or a walk collider to that height. That sheet covers the floor.
+
+When porting another square:
+
+1. Place the static meshes.
+2. Build the brush floors. Their vertex Y is the interior ground.
+3. Where a heightmap vertex or a grass tuft is above a floor triangle, drop it below the lowest floor in that footprint. The floor mesh collider on the Terrain layer is the walk surface.
+4. Do not add a walk slab at the pawn height.

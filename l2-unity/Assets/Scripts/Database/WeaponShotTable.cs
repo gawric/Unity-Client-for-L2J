@@ -43,19 +43,32 @@ public sealed class WeaponShotTable
 
     public BaseEffect ResolvePrefab(Gear gear, bool spirit)
     {
+        return ResolvePrefab(gear, spirit, (int)SpecialSkillType.SoulshotNg);
+    }
+
+    public BaseEffect ResolvePrefab(Gear gear, bool spirit, int skillId)
+    {
         string section = ResolveSection(gear);
-        Dictionary<string, string> paths = spirit ? _spiritPrefabPaths : _prefabPaths;
-        if (string.IsNullOrEmpty(section) || !paths.TryGetValue(section, out string resourcePath))
+        if (string.IsNullOrEmpty(section))
             return null;
 
-        string cacheKey = (spirit ? "S:" : "P:") + section;
+        // The original weapon_shot.int selects both weapon class and shot grade.
+        // Ungraded sections remain the NG rows; graded rows use an explicit prefix.
+        string grade = WeaponChargeSkill.GradePrefix(skillId);
+        string key = grade + section;
+        Dictionary<string, string> paths = spirit ? _spiritPrefabPaths : _prefabPaths;
+        if (!paths.TryGetValue(key, out string resourcePath) &&
+            (grade.Length > 0 || !paths.TryGetValue(section, out resourcePath)))
+            return null;
+
+        string cacheKey = (spirit ? "S:" : "P:") + key;
         if (_loaded.TryGetValue(cacheKey, out BaseEffect cached))
             return cached;
 
         BaseEffect prefab = Resources.Load<BaseEffect>(resourcePath);
         if (prefab == null)
         {
-            // Debug.LogWarning("WeaponShotTable: prefab not found for [" + section + "] at " + resourcePath);
+            // Debug.LogWarning("WeaponShotTable: prefab not found for [" + key + "] at " + resourcePath);
             return null;
         }
 

@@ -330,6 +330,7 @@ public static class EntitySpawnShared
         npc.Running = npc.Identity != null && npc.Identity.IsRunning;
         npc.InCombat = false;
         npc.IsSoulshotCharged = false;
+        npc.SoulshotGrade = 0;
         npc.TargetId = 0;
         npc.Target = null;
         npc.LastTarget = null;

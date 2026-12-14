@@ -11,12 +11,22 @@ public class ProjectileManager : AbstractProjectile, IProjectileManager
     private const string PROJECTILE_TIMER_LOG = "[PROJECTILE_TIMER]";
     private const string MagicProjectileSyncTag = "[MAGIC_PROJECTILE_SYNC]";
     private const float ArrowAnimatorLaunchCompensationSeconds = 0.08f;
+    private const float ArrowLifetimeAfterHitSeconds = 5f;
+
+    private sealed class AttachedArrow
+    {
+        public GameObject arrow;
+        public Transform target;
+        public bool hasTarget;
+        public float removeAt;
+    }
 
     [SerializeField] public ProjectileData defaultSettings;
     public event Action<GameObject, Transform, Vector3, Vector3, int> OnHitMonster;
     public event Action<GameObject, Transform, Vector3, Vector3, int> OnHitEffectProjectile;
 
     private Dictionary<int, ProjectileData> activeProjectiles = new Dictionary<int, ProjectileData>();
+    private readonly List<AttachedArrow> attachedArrows = new List<AttachedArrow>();
     private int nextId = 0;
 
     #region Singleton
@@ -189,6 +199,7 @@ public class ProjectileManager : AbstractProjectile, IProjectileManager
 
     private void Update()
     {
+        UpdateAttachedArrows();
 
         List<int> projectilesToRemove = new List<int>();
 
@@ -224,12 +235,108 @@ public class ProjectileManager : AbstractProjectile, IProjectileManager
         {
             if (activeProjectiles.TryGetValue(projectileId, out ProjectileData projectile))
             {
-                if (projectile.prefab != null && projectile.impactType == ProjectileImpactType.EffectOnly)
+                if (projectile.prefab != null)
                 {
-                    Destroy(projectile.prefab);
+                    if (projectile.impactType == ProjectileImpactType.EffectOnly)
+                    {
+                        Destroy(projectile.prefab);
+                    }
+                    else if (projectile.impactType == ProjectileImpactType.ArrowStick &&
+                        !IsArrowScheduled(projectile.prefab))
+                    {
+                        // Cancelled or broken flights have no hit callback to schedule cleanup.
+                        ReleaseArrow(projectile.prefab);
+                    }
                 }
                 activeProjectiles.Remove(projectileId);
             }
+        }
+    }
+
+    private void ScheduleAttachedArrow(ProjectileData projectile)
+    {
+        if (projectile == null || projectile.prefab == null || IsArrowScheduled(projectile.prefab))
+        {
+            return;
+        }
+
+        attachedArrows.Add(new AttachedArrow
+        {
+            arrow = projectile.prefab,
+            target = projectile.targetTransform,
+            hasTarget = projectile.targetTransform != null,
+            removeAt = Time.time + ArrowLifetimeAfterHitSeconds
+        });
+    }
+
+    private bool IsArrowScheduled(GameObject arrow)
+    {
+        for (int i = 0; i < attachedArrows.Count; i++)
+        {
+            if (attachedArrows[i].arrow == arrow)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void UpdateAttachedArrows()
+    {
+        for (int i = attachedArrows.Count - 1; i >= 0; i--)
+        {
+            AttachedArrow attached = attachedArrows[i];
+            if (attached == null || attached.arrow == null)
+            {
+                attachedArrows.RemoveAt(i);
+                continue;
+            }
+
+            bool targetDisappeared = attached.hasTarget &&
+                (attached.target == null || !attached.target.gameObject.activeInHierarchy);
+            if (!targetDisappeared && Time.time < attached.removeAt)
+            {
+                continue;
+            }
+
+            GameObject arrow = attached.arrow;
+            attachedArrows.RemoveAt(i);
+            ReleaseArrow(arrow);
+        }
+    }
+
+    private static void ReleaseArrow(GameObject arrow)
+    {
+        if (arrow == null)
+        {
+            return;
+        }
+
+        // HitManager disables this collider when sticking the arrow into a bone.
+        // Restore it before the object becomes available for another shot.
+        Collider arrowCollider = arrow.GetComponent<Collider>();
+        if (arrowCollider != null)
+        {
+            arrowCollider.enabled = true;
+        }
+
+        bool returnedToPool = false;
+        if (ObjectPoolManager.Instance != null)
+        {
+            try
+            {
+                returnedToPool = ObjectPoolManager.Instance.ReturnToPool(ObjectType.Arrow, arrow);
+            }
+            catch (MissingReferenceException)
+            {
+                // The pool may already be destroyed during scene shutdown.
+            }
+        }
+
+        if (!returnedToPool && arrow != null)
+        {
+            Destroy(arrow);
         }
     }
 
@@ -321,6 +428,12 @@ public class ProjectileManager : AbstractProjectile, IProjectileManager
                     projectile.hitPoint,
                     projectile.hitDirection,
                     projectile.attackerEntityId);
+
+                if (projectile.impactType == ProjectileImpactType.ArrowStick)
+                {
+                    // ANProjectile copies LifetimeAfterHit (5s) to LifeSpan on impact.
+                    ScheduleAttachedArrow(projectile);
+                }
             }
             return false;
         }
@@ -467,9 +580,17 @@ public class ProjectileManager : AbstractProjectile, IProjectileManager
         if (activeProjectiles.TryGetValue(projectileId, out ProjectileData projectile))
         {
             projectile.isActive = false;
-            if (projectile.prefab != null && projectile.impactType == ProjectileImpactType.EffectOnly)
+            if (projectile.prefab != null)
             {
-                Destroy(projectile.prefab);
+                if (projectile.impactType == ProjectileImpactType.EffectOnly)
+                {
+                    Destroy(projectile.prefab);
+                }
+                else if (projectile.impactType == ProjectileImpactType.ArrowStick &&
+                    !IsArrowScheduled(projectile.prefab))
+                {
+                    ReleaseArrow(projectile.prefab);
+                }
             }
             activeProjectiles.Remove(projectileId);
         }

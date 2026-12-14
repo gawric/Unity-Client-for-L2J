@@ -9,7 +9,6 @@ public class HitManager : MonoBehaviour
     public static HitManager Instance { get; private set; }
     private const string ETC_NAME = "etc_";
     private const string IMPACT_DEBUG_TAG = "[HIT_DEBUG]";
-    private const int SoulshotImpactEffectId = 99998;
     private const int NormalImpactEffectId = 99997;
     private bool _projectileHitSubscribed;
     private readonly Dictionary<int, RemoteMeleeHit> _remoteHits = new Dictionary<int, RemoteMeleeHit>();
@@ -24,6 +23,7 @@ public class HitManager : MonoBehaviour
         public Entity Attacker;
         public Entity Target;
         public bool Soulshot;
+        public int SoulshotGrade;
         public bool Fired;
         public float FireAt;
         public bool WaitForShot;
@@ -204,14 +204,23 @@ public class HitManager : MonoBehaviour
             return;
         }
 
+        if (attaker is PlayerEntity)
+        {
+            int selectedId = attaker.IsSoulshotCharged
+                ? WeaponChargeSkill.ImpactEffectId(attaker.SoulshotGrade)
+                : NormalImpactEffectId;
+            Debug.Log(
+                $"[L2SHOTGRADE] hit target={targetEntity.name} charged={attaker.IsSoulshotCharged} " +
+                $"grade={attaker.SoulshotGrade} effectId={selectedId} point={spawnPoint}");
+        }
+
         if (attaker != null && attaker.IsSoulshotCharged)
         {
             LogSoulshotImpactOrientation(attaker, targetEntity, hitCollider, spawnPoint, impactDir);
-            // Debug.Log(
-                // $"[HIT_FX] 6.HitManager → EffectManager.PlayerImpactEffect " +
-                // $"id={SoulshotImpactEffectId} (soulshot) spawn={spawnPoint} dir={impactDir}");
-            EffectManager.Instance.PlayerImpactEffect(SoulshotImpactEffectId, spawnPoint, impactDir);
+            int effectId = WeaponChargeSkill.ImpactEffectId(attaker.SoulshotGrade);
+            EffectManager.Instance.PlayerImpactEffect(effectId, spawnPoint, impactDir);
             attaker.IsSoulshotCharged = false;
+            attaker.SoulshotGrade = 0;
         }
         else
         {
@@ -250,6 +259,7 @@ public class HitManager : MonoBehaviour
             target,
             miss: hit != null && hit.isMiss(),
             soulshot: hit != null && hit.hasSoulshot(),
+            soulshotGrade: hit != null ? hit.getSsGrade() : 0,
             hitTimeMs: 0,
             packet: dto);
     }
@@ -264,6 +274,7 @@ public class HitManager : MonoBehaviour
             target,
             miss: false,
             soulshot: attacker != null && attacker.IsSoulshotCharged,
+            soulshotGrade: attacker != null ? attacker.SoulshotGrade : 0,
             hitTimeMs: magic != null ? magic.HitTime : 0);
     }
 
@@ -272,6 +283,7 @@ public class HitManager : MonoBehaviour
         Entity target,
         bool miss,
         bool soulshot,
+        int soulshotGrade,
         int hitTimeMs,
         AttackDto packet = null)
     {
@@ -292,7 +304,10 @@ public class HitManager : MonoBehaviour
         {
             DropRemoteMeleeHit(attacker.Identity.Id);
             if (soulshot)
+            {
                 attacker.IsSoulshotCharged = true;
+                attacker.SoulshotGrade = soulshotGrade;
+            }
             return;
         }
 
@@ -315,6 +330,7 @@ public class HitManager : MonoBehaviour
             Attacker = attacker,
             Target = target,
             Soulshot = soulshot,
+            SoulshotGrade = soulshotGrade,
             Miss = miss,
             Packet = packet,
             WaitForShot = waitForShot,
@@ -375,12 +391,8 @@ public class HitManager : MonoBehaviour
                 continue;
             }
 
-            if (pending.WaitForShot)
-            {
-                DropRemoteMeleeHit(id);
-                continue;
-            }
-
+            // AttackShot is the primary timing. If an imported clip lost the notify,
+            // keep the documented late fallback instead of silently dropping the hit.
             TryFireRemoteMeleeHit(id);
         }
     }
@@ -405,6 +417,7 @@ public class HitManager : MonoBehaviour
         if (target != null && !pending.Miss)
         {
             attacker.IsSoulshotCharged = pending.Soulshot;
+            attacker.SoulshotGrade = pending.SoulshotGrade;
             Vector3 hitPoint = ResolveTargetImpactCenter(target);
             HandleHitCollider(attacker, attacker.transform, target, hitPoint, Vector3.zero);
         }
@@ -419,6 +432,7 @@ public class HitManager : MonoBehaviour
             return;
 
         bool savedCharge = attacker.IsSoulshotCharged;
+        int savedGrade = attacker.SoulshotGrade;
         for (int i = 0; i < dto.ArrHit.Length; i++)
         {
             Hit hit = dto.ArrHit[i];
@@ -435,11 +449,13 @@ public class HitManager : MonoBehaviour
                 continue;
 
             attacker.IsSoulshotCharged = hit.hasSoulshot();
+            attacker.SoulshotGrade = hit.getSsGrade();
             Vector3 extraPoint = ResolveTargetImpactCenter(extra);
             HandleHitCollider(attacker, attacker.transform, extra, extraPoint, Vector3.zero);
         }
 
         attacker.IsSoulshotCharged = savedCharge;
+        attacker.SoulshotGrade = savedGrade;
     }
 
     void DropRemoteMeleeHit(int attackerId)
@@ -543,8 +559,10 @@ public class HitManager : MonoBehaviour
         Vector3 spawnPoint = ResolveSoulshotSpawnPoint(targetEntity, resolvedHitDirection, resolvedHitPoint);
         if (attackerEntity != null && attackerEntity.IsSoulshotCharged)
         {
-            EffectManager.Instance.PlayerImpactEffect(SoulshotImpactEffectId, spawnPoint, resolvedHitDirection);
+            int effectId = WeaponChargeSkill.ImpactEffectId(attackerEntity.SoulshotGrade);
+            EffectManager.Instance.PlayerImpactEffect(effectId, spawnPoint, resolvedHitDirection);
             attackerEntity.IsSoulshotCharged = false;
+            attackerEntity.SoulshotGrade = 0;
         }
         else
         {
@@ -848,12 +866,8 @@ public class HitManager : MonoBehaviour
 
     private void HandleArrowHit(GameObject arrow, Transform target, Vector3 hitPointCollider, Vector3 hitDirection)
     {
-        if (!target.CompareTag("Npc"))
-        {
-            return;
-        }
-
-        MonsterEntity entity = target.GetComponent<MonsterEntity>();
+        // The target can be a child hit anchor/collider, not necessarily the Npc root.
+        MonsterEntity entity = target.GetComponentInParent<MonsterEntity>();
         if (entity == null)
         {
             return;

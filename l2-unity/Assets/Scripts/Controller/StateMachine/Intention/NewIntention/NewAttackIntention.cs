@@ -69,6 +69,10 @@ public class NewAttackIntention : IntentionBase
             PlayerEntity.Instance.SetSelfHit(playerHit);
             // AttackDto packet SS flag — recharge every swing (otherwise only first Hit shows SoulShot).
             PlayerEntity.Instance.IsSoulshotCharged = playerHit.hasSoulshot();
+            PlayerEntity.Instance.SoulshotGrade = playerHit.getSsGrade();
+            Debug.Log(
+                $"[L2SHOTGRADE] packet target={targetEntity.name} charged={playerHit.hasSoulshot()} " +
+                $"grade={playerHit.getSsGrade()} miss={playerHit.isMiss()}");
             // Debug.Log(
                 // $"[ATK_HIT_CHAIN] 0.AttackPacket ss={playerHit.hasSoulshot()} miss={playerHit.isMiss()} " +
                 // $"crit={playerHit.isCrit()} dmg={playerHit.Damage}");

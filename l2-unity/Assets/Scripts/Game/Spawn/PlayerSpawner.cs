@@ -75,6 +75,12 @@ public sealed class PlayerSpawner
         }
         controller.enabled = true;
         controller.Initialize();
+
+        // Cursor picking used to be embedded only in the handmade human prefabs.
+        // Imported races need the same service; add it before injection so ItemDropPicker resolves.
+        if (go.GetComponent<NpcCursorManager>() == null)
+            go.AddComponent<NpcCursorManager>();
+
         App.InjectGameObject(go);
         go.SetActive(true);
         SpawnGroundDiagnostics.LogStage("player.afterActivate", go, identity);

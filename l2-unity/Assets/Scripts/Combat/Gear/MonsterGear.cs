@@ -61,8 +61,8 @@ public class MonsterGear : Gear
 
         if (rightBone == null || leftBone == null || tailBone == null || headBone == null)
         {
-            // Debug.LogWarning("Required bones not found!");
-            return null;
+            // Quadrupeds and custom monsters do not necessarily have humanoid arm bones.
+            return FindNearestBone(hitPoint, target);
         }
 
 
@@ -97,6 +97,38 @@ public class MonsterGear : Gear
             // Debug.Log("Raycaster hit calculated: Back side (buttocks)");
             return tailBone;
         }
+    }
+
+    private Transform FindNearestBone(Vector3 hitPoint, Transform fallback)
+    {
+        Transform nearestBone = null;
+        float nearestDistance = float.PositiveInfinity;
+        SkinnedMeshRenderer[] renderers = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+
+        foreach (SkinnedMeshRenderer renderer in renderers)
+        {
+            if (renderer == null || renderer.bones == null)
+            {
+                continue;
+            }
+
+            foreach (Transform bone in renderer.bones)
+            {
+                if (bone == null)
+                {
+                    continue;
+                }
+
+                float distance = (bone.position - hitPoint).sqrMagnitude;
+                if (distance < nearestDistance)
+                {
+                    nearestDistance = distance;
+                    nearestBone = bone;
+                }
+            }
+        }
+
+        return nearestBone != null ? nearestBone : fallback;
     }
 
 

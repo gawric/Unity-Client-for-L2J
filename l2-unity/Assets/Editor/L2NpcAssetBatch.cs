@@ -586,8 +586,17 @@ public static class L2NpcAssetBatch
             Material[] slots = renderer.sharedMaterials;
             if (slots == null || slots.Length == 0) continue;
             var next = (Material[])slots.Clone();
-            for (int i = 0; i < next.Length && i < materials.Length; i++)
-                if (materials[i] != null) next[i] = materials[i];
+            if (materials.Length == 1 && materials[0] != null)
+            {
+                // UE2 SkeletalMesh can have several submesh slots while the NPC class
+                // supplies one shared Texture. Do not leave later slots as Unity's white default.
+                for (int i = 0; i < next.Length; i++) next[i] = materials[0];
+            }
+            else
+            {
+                for (int i = 0; i < next.Length && i < materials.Length; i++)
+                    if (materials[i] != null) next[i] = materials[i];
+            }
             renderer.sharedMaterials = next;
         }
     }
