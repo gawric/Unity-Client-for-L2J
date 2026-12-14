@@ -170,17 +170,33 @@ public class Gear : AbstractMeshManager
             return;
         }
 
+        Transform[] refreshAllBone = RefreshBone(allBone);
+
+        // LoadArrow may be notified more than once before Shoot. Reuse the arrow
+        // still attached to this character instead of leaving an untracked copy.
+        if (_goCurrentEtcItem != null && _goCurrentEtcItem.transform.IsChildOf(transform))
+        {
+            ActivateGameObject(_goCurrentEtcItem, WeaponType.arrow, leftSlot, refreshAllBone);
+            return;
+        }
+
         GameObject etcItemPrefab = (GameObject)LoadMesh(EquipmentCategory.EtcItem, etcId);
         if (etcItemPrefab == null) return;
 
         var etcIdNameAndId = etcName + etcId;
-        Transform[] refreshAllBone = RefreshBone(allBone);
         GameObject go = CreateCopy(etcItemPrefab, etcIdNameAndId, ObjectType.Arrow);
 
         _goCurrentEtcItem = go;
 
         ActivateGameObject(go, WeaponType.arrow, leftSlot, refreshAllBone);
+    }
 
+    /// <summary>Transfers ownership of the loaded arrow to ProjectileManager.</summary>
+    public GameObject TakeArrowForShot()
+    {
+        GameObject go = _goCurrentEtcItem;
+        _goCurrentEtcItem = null;
+        return go;
     }
 
     public void EquipLeftAndRightWeapon(int weaponId)

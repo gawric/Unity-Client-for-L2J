@@ -54,7 +54,10 @@ public sealed class BowArrowVisual
             // $"anim={animName} dist3d={dist3d:F3} flyAccel={flyAccel:F3}s");
 
         if (ProjectileManager.Instance != null)
+        {
+            go = user.Gear.TakeArrowForShot();
             ProjectileManager.Instance.LaunchProjectile(go, startPos, target, settings);
+        }
     }
 
     static bool IsBowShot(UserEntity user, string animName)

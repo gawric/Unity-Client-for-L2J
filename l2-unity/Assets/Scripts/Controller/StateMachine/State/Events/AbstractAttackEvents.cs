@@ -262,6 +262,7 @@ public abstract class AbstractAttackEvents : StateBase
                         // $"dist3d={dist3d:F3} flyAccel={flyAccel:F3}s avgSpeed={avgSpeed:F3} " +
                         // $"uuAccel=3000 path=(t/T)^2 (compare vs decompile ANSkillProjectileTick.log)");
 
+                    go = PlayerEntity.Instance.Gear.TakeArrowForShot();
                     ProjectileManager.Instance.LaunchProjectile(go, startPos, target, settings);
                     break;
                 }
