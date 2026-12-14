@@ -10,6 +10,7 @@ using UnityEngine;
 /// </summary>
 public sealed class PawnAnimDataTable
 {
+    public const int NonAttackSpeedRateKey = 421;
     public const int WalkAnimRateKey = 422;
     public const int RunAnimRateKey = 423;
 

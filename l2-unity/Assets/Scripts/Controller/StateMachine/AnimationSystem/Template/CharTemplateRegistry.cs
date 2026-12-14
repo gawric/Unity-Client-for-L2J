@@ -81,7 +81,7 @@ public static class CharTemplateRegistry
         return finalSpeed;
     }
 
-    private static int GetWeaponSlot(string weaponAnim)
+    public static int GetWeaponSlot(string weaponAnim)
     {
         switch (weaponAnim)
         {

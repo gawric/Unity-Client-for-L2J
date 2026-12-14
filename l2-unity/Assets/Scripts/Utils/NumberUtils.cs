@@ -66,9 +66,20 @@ public class NumberUtils {
     /// </summary>
     public static float NpcLocomotionAnimRate(float sourceRate)
     {
+        return NpcLocomotionAnimRate(sourceRate, L2NpcMovePlayRate);
+    }
+
+    /// <summary>
+    /// Uses the pawn's original PlayAnim rate (Run/WalkAnimRate or
+    /// NonAttackSpeedRate) and the source sequence rate from AnimTween.
+    /// </summary>
+    public static float NpcLocomotionAnimRate(float sourceRate, float playRate)
+    {
         if (sourceRate <= 0f)
             sourceRate = L2SequenceFps;
-        return L2NpcMovePlayRate * sourceRate / UnityClipFps;
+        if (playRate <= 0f)
+            playRate = L2NpcMovePlayRate;
+        return playRate * sourceRate / UnityClipFps;
     }
 
 

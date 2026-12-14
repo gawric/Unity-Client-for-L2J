@@ -294,7 +294,7 @@ public class Entity : MonoBehaviour {
     public void UpdateNpcWalkSpd(float walkSpeed)
     {
         float scaled = StatsConverter.Instance.ConvertStat(Stat.SPEED, walkSpeed);
-        float anim_converted = NpcLocomotionAnimRateForMesh("Walk");
+        float anim_converted = NpcLocomotionAnimRateForMesh("Walk", walkSpeed);
         if (_networkAnimationReceive != null) _networkAnimationReceive.SetWalkSpeed(anim_converted);
         Stats.UnitySpeedWalking = scaled;
     }
@@ -303,36 +303,84 @@ public class Entity : MonoBehaviour {
     public void UpdateNpcRunningSpd(float runSpeed)
     {
         float scaled = StatsConverter.Instance.ConvertStat(Stat.SPEED, runSpeed);
-        float anim_converted = NpcLocomotionAnimRateForMesh("run");
+        float anim_converted = NpcLocomotionAnimRateForMesh("run", runSpeed);
         if (_networkAnimationReceive != null) _networkAnimationReceive.SetRunSpeed(anim_converted);
         Stats.UnitySpeedRun = scaled;
 
     }
 
     /// <summary>
-    /// Monster/NPC locomotion anim rate read from AnimTween col "rate" for this
-    /// mesh (runtimeAnimatorController.name = prefab stem, e.g. wolf → wolf_anim),
-    /// corrected for the imported 24 fps Unity clip timeline: 1.10 * rate/24.
-    /// Falls back to the former 1.10 * 30/24 hardcode when the mesh is not listed.
+    /// Original NPC locomotion rate: PawnAnimData Run/WalkAnimRate (or
+    /// NonAttackSpeedRate), server/base movement speed and AnimTween source fps,
+    /// corrected for the imported 24 fps Unity clip timeline.
     /// </summary>
-    float NpcLocomotionAnimRateForMesh(string sequence)
+    float NpcLocomotionAnimRateForMesh(string sequence, float serverValue)
     {
+        bool running = string.Equals(sequence, "run", System.StringComparison.OrdinalIgnoreCase);
+        float sourceRate = 30f;
         string controllerName = _networkAnimationReceive != null
             ? _networkAnimationReceive.GetAnimatorName()
             : null;
 
-        if (string.IsNullOrEmpty(controllerName))
-            return NumberUtils.NpcLocomotionAnimRate();
+        if (!string.IsNullOrEmpty(controllerName))
+        {
+            // runtimeAnimatorController.name is the override controller's stem
+            // (e.g. "wolf"); AnimTween lists it as "<stem>_anim" (e.g. wolf_anim).
+            string mesh = controllerName.EndsWith("_anim", System.StringComparison.OrdinalIgnoreCase)
+                ? controllerName
+                : controllerName + "_anim";
+            sourceRate = AnimTweenTable.Instance.TryGetRate(mesh, sequence);
+        }
 
-        // runtimeAnimatorController.name is the override controller's stem
-        // (e.g. "wolf"); AnimTween lists it as "<stem>_anim" (e.g. wolf_anim).
-        string mesh = controllerName.EndsWith("_anim", System.StringComparison.OrdinalIgnoreCase)
-            ? controllerName
-            : controllerName + "_anim";
+        int rateKey = running ? PawnAnimDataTable.RunAnimRateKey : PawnAnimDataTable.WalkAnimRateKey;
+        int weaponSlot = CharTemplateRegistry.GetWeaponSlot(_gear != null ? _gear.WeaponAnim : null);
+        bool hasPawnRate = TryGetNpcPawnAnimRate(rateKey, weaponSlot, out float pawnRate);
+        float animationRate = hasPawnRate
+            ? NumberUtils.NpcLocomotionAnimRate(sourceRate, pawnRate)
+            : NumberUtils.NpcLocomotionAnimRate(sourceRate);
 
-        float rate = AnimTweenTable.Instance.TryGetRate(mesh, sequence);
-        return NumberUtils.NpcLocomotionAnimRate(rate);
-    } 
+        float baseValue = running ? Stats.BaseRunSpeed : Stats.BaseWalkingSpeed;
+        float moveSpeedRatio = baseValue > 0f && serverValue > 0f ? serverValue / baseValue : 1f;
+        return animationRate * moveSpeedRatio;
+    }
+
+    bool TryGetNpcPawnAnimRate(int rateKey, int weaponSlot, out float rate)
+    {
+        rate = 0f;
+        string pawnName = GetNpcPawnAnimName();
+        if (string.IsNullOrEmpty(pawnName))
+            return false;
+
+        if (PawnAnimDataTable.Instance.TryGetRate(pawnName, rateKey, weaponSlot, out rate) && rate > 0f)
+            return true;
+
+        // APawn.PlayAnim uses NonAttackSpeedRate when the locomotion slot is 0.
+        if (rateKey != PawnAnimDataTable.NonAttackSpeedRateKey &&
+            PawnAnimDataTable.Instance.TryGetRate(
+                pawnName, PawnAnimDataTable.NonAttackSpeedRateKey, weaponSlot, out rate) && rate > 0f)
+        {
+            return true;
+        }
+
+        rate = 0f;
+        return false;
+    }
+
+    string GetNpcPawnAnimName()
+    {
+        Npcgrp npcgrp = null;
+        if (this is NpcEntity npc)
+            npcgrp = npc.NpcData != null ? npc.NpcData.Npcgrp : null;
+        else if (this is MonsterEntity monster)
+            npcgrp = monster.NpcData != null ? monster.NpcData.Npcgrp : null;
+
+        string className = npcgrp != null ? npcgrp.ClassName : null;
+        if (string.IsNullOrEmpty(className))
+            return null;
+
+        int packageSeparator = className.LastIndexOf('.');
+        return packageSeparator >= 0 ? className.Substring(packageSeparator + 1) : className;
+    }
 
 
 
