@@ -163,9 +163,10 @@ public class PlayerEntity : Entity
         PlayerAppearance playerApperance = (PlayerAppearance)_appearance;
 
         float anim_converted = CharTemplateRegistry.GetRunSpeed(playerApperance.BaseClass,
-            playerApperance.Sex, 
-            serverValue, 
-            _gear.IsTwoHandedEquipped());
+            playerApperance.Sex,
+            serverValue,
+            Stats.BaseRunSpeed,
+            _gear.WeaponAnim);
 
         PlayerAnimationController animation = PlayerAnimationController.Instance;
         if (animation != null)
@@ -178,17 +179,29 @@ public class PlayerEntity : Entity
     public void RefreshRunSpeed()
     {
         PlayerAppearance playerApperance = (PlayerAppearance)_appearance;
-        float anim_converted = CharTemplateRegistry.GetRunSpeed(playerApperance.BaseClass, playerApperance.Sex, _lastServerRunSpeed, _gear.IsTwoHandedEquipped());
+        float anim_converted = CharTemplateRegistry.GetRunSpeed(playerApperance.BaseClass,
+            playerApperance.Sex, _lastServerRunSpeed, Stats.BaseRunSpeed, _gear.WeaponAnim);
         PlayerAnimationController animation = PlayerAnimationController.Instance;
         if (animation != null)
             animation.SetRunSpeed(anim_converted);
+    }
+
+    public void RefreshWalkSpeed()
+    {
+        PlayerAppearance playerApperance = (PlayerAppearance)_appearance;
+        float anim_converted = CharTemplateRegistry.GetWalkSpeed(playerApperance.BaseClass,
+            playerApperance.Sex, Stats.WalkRealSpeed, Stats.BaseWalkingSpeed, _gear.WeaponAnim);
+        PlayerAnimationController animation = PlayerAnimationController.Instance;
+        if (animation != null)
+            animation.SetWalkSpeed(anim_converted);
     }
 
     public override float UpdateWalkSpeed(float serverValue)
     {
         float converted = base.UpdateWalkSpeed(serverValue);
         PlayerAppearance playerApperance = (PlayerAppearance)_appearance;
-        float anim_converted = CharTemplateRegistry.GetWalkSpeed(playerApperance.BaseClass, playerApperance.Sex, serverValue, _gear.IsTwoHandedEquipped());
+        float anim_converted = CharTemplateRegistry.GetWalkSpeed(playerApperance.BaseClass,
+            playerApperance.Sex, serverValue, Stats.BaseWalkingSpeed, _gear.WeaponAnim);
         PlayerAnimationController animation = PlayerAnimationController.Instance;
         if (animation != null)
             animation.SetWalkSpeed(anim_converted);

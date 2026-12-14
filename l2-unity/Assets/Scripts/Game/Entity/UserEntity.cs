@@ -76,15 +76,24 @@ public class UserEntity : NetworkEntity
         return converted;
     }
 
+    public void RefreshAnimationSpeeds()
+    {
+        if (Stats == null)
+            return;
+
+        ApplyAnimRunSpeed(Stats.RunRealSpeed);
+        ApplyAnimWalkSpeed(Stats.WalkRealSpeed);
+    }
+
     float ApplyAnimRunSpeed(float serverValue)
     {
         if (_networkAnimationReceive == null)
             return 0f;
 
         PlayerAppearance appearance = _appearance as PlayerAppearance;
-        bool twoHanded = _gear != null && _gear.IsTwoHandedEquipped();
         float anim = appearance != null
-            ? CharTemplateRegistry.GetRunSpeed(appearance.BaseClass, appearance.Sex, serverValue, twoHanded)
+            ? CharTemplateRegistry.GetRunSpeed(appearance.BaseClass, appearance.Sex,
+                serverValue, Stats.BaseRunSpeed, WeaponAnim)
             : UpdateAnimRunSpeed(serverValue);
         _networkAnimationReceive.SetRunSpeed(anim);
         return anim;
@@ -96,9 +105,9 @@ public class UserEntity : NetworkEntity
             return;
 
         PlayerAppearance appearance = _appearance as PlayerAppearance;
-        bool twoHanded = _gear != null && _gear.IsTwoHandedEquipped();
         float anim = appearance != null
-            ? CharTemplateRegistry.GetWalkSpeed(appearance.BaseClass, appearance.Sex, serverValue, twoHanded)
+            ? CharTemplateRegistry.GetWalkSpeed(appearance.BaseClass, appearance.Sex,
+                serverValue, Stats.BaseWalkingSpeed, WeaponAnim)
             : UpdateAnimWalkSpeed(serverValue);
         _networkAnimationReceive.SetWalkSpeed(anim);
     }

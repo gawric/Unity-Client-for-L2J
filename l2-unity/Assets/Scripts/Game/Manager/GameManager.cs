@@ -31,6 +31,7 @@ public class GameManager : MonoBehaviour {
     [Inject] SkillgrpTable _skillGrps;
     [Inject] MobSkillAnimgrpTable _mobSkillAnimGrps;
     [Inject] AnimTweenTable _animTweens;
+    [Inject] PawnAnimDataTable _pawnAnimData;
     [Inject] EnterEventTable _enterEvents;
     [Inject] ModelTable _models;
     [Inject] LogongrpTable _logonGrps;
@@ -101,6 +102,7 @@ public class GameManager : MonoBehaviour {
         Table(_skillGrps, SkillgrpTable.Instance).Initialize();
         Table(_mobSkillAnimGrps, MobSkillAnimgrpTable.Instance).Initialize();
         Table(_animTweens, AnimTweenTable.Instance).Initialize();
+        Table(_pawnAnimData, PawnAnimDataTable.Instance).Initialize();
         Table(_enterEvents, EnterEventTable.Instance).Initialize();
         Table(_models, ModelTable.Instance).Initialize();
         Table(_logonGrps, LogongrpTable.Instance).Initialize();

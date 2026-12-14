@@ -534,24 +534,33 @@ public class Entity : MonoBehaviour {
 
     private void OnWeaponEquipped(int weaponId, Weapon weapon)
     {
-        if(weapon != null)
+        if (weapon != null)
         {
-            if(this.GetType() == typeof(PlayerEntity))
+            if (this is PlayerEntity playerEntity)
             {
-                PlayerEntity playerEntity = (PlayerEntity)this;
                 playerEntity.RefreshRunSpeed();
+                playerEntity.RefreshWalkSpeed();
                 PlayerStateMachine.Instance.NotifyEvent(Event.CHANGE_EQUIP);
-                
+            }
+            else if (this is UserEntity userEntity)
+            {
+                userEntity.RefreshAnimationSpeeds();
             }
         }
     }
 
     private void OnWeaponUnequipped(string lastWeaponAnim)
     {
-       if (this.GetType() == typeof(PlayerEntity))
-       {
-          PlayerStateMachine.Instance.NotifyEvent(Event.CHANGE_EQUIP);
-       }
+        if (this is PlayerEntity playerEntity)
+        {
+            playerEntity.RefreshRunSpeed();
+            playerEntity.RefreshWalkSpeed();
+            PlayerStateMachine.Instance.NotifyEvent(Event.CHANGE_EQUIP);
+        }
+        else if (this is UserEntity userEntity)
+        {
+            userEntity.RefreshAnimationSpeeds();
+        }
     }
 
     public Entity GetTargetEntity()
