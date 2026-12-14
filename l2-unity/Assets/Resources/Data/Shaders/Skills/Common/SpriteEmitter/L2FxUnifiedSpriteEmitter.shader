@@ -83,7 +83,9 @@ Shader "L2/Effects/SpriteEmitter"
         _SizeRangeYUc ("Size Y Min Max", Vector) = (1, 1, 0, 0)
         _SizeRangeZUc ("Size Z Min Max", Vector) = (1, 1, 0, 0)
         [Toggle] _UseSizeScale ("Use SizeScale", Float) = 0
-        [Toggle] _UseRegularSizeScale ("Use Regular 1/(1+Age) SizeScale", Float) = 1
+        // Legacy materials predate this property and were manually calibrated.
+        // Newly generated materials always serialize the parsed UC value explicitly.
+        [Toggle] _UseRegularSizeScale ("Use Regular 1/(1+Age) SizeScale", Float) = 0
         _SizeScaleRepeats ("SizeScale Repeats", Float) = 0
         _SizeScaleCount ("SizeScale Key Count", Float) = 2
         _SizeKey0 ("Size Key 0", Vector) = (0, 1, 0, 0)
