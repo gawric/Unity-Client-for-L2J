@@ -46,6 +46,33 @@ public class L2WeaponPrefabBuilder : AssetPostprocessor
         Debug.Log("[L2WeaponPrefabBuilder] built " + n + " prefabs");
     }
 
+    [MenuItem("L2/Weapons/Fix Source Masked Materials")]
+    public static void FixSourceMaskedMaterialsMenu()
+    {
+        int n = FixSourceMaskedMaterials();
+        Debug.Log("[L2WeaponPrefabBuilder] restored source masking on " + n + " materials");
+    }
+
+    public static int FixSourceMaskedMaterials()
+    {
+        if (!AssetDatabase.IsValidFolder(MatFolder))
+            return 0;
+
+        string[] guids = AssetDatabase.FindAssets("t:Material", new[] { MatFolder });
+        int fixedCount = 0;
+        for (int i = 0; i < guids.Length; i++)
+        {
+            string path = AssetDatabase.GUIDToAssetPath(guids[i]);
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat != null && ApplySourceMask(mat, Path.GetFileNameWithoutExtension(path)))
+                fixedCount++;
+        }
+
+        if (fixedCount > 0)
+            AssetDatabase.SaveAssets();
+        return fixedCount;
+    }
+
     public static void BuildAll()
     {
         BuildMissingPrefabs();
@@ -224,7 +251,10 @@ public class L2WeaponPrefabBuilder : AssetPostprocessor
         string matPath = MatFolder + "/" + texStem + ".mat";
         Material existing = AssetDatabase.LoadAssetAtPath<Material>(matPath);
         if (existing != null)
+        {
+            ApplySourceMask(existing, texStem);
             return existing;
+        }
 
         if (!AssetDatabase.IsValidFolder(MatFolder))
             AssetDatabase.CreateFolder(TexFolder, "Materials");
@@ -247,8 +277,34 @@ public class L2WeaponPrefabBuilder : AssetPostprocessor
             mat.SetTexture("_MainTex", tex);
         }
 
+        ApplySourceMask(mat, texStem);
         AssetDatabase.CreateAsset(mat, matPath);
         return mat;
+    }
+
+    static bool ApplySourceMask(Material mat, string materialName)
+    {
+        if (mat == null || !L2WeaponMaskTable.Contains(materialName))
+            return false;
+        if (!mat.HasProperty("_AlphaClip") || !mat.HasProperty("_Cutoff"))
+        {
+            Debug.LogWarning("[L2WeaponPrefabBuilder] masked source has an incompatible shader: " + mat.name);
+            return false;
+        }
+
+        const float cutoff = 127f / 255f;
+        bool changed = !mat.IsKeywordEnabled("_ALPHATEST_ON") ||
+                       !Mathf.Approximately(mat.GetFloat("_AlphaClip"), 1f) ||
+                       !Mathf.Approximately(mat.GetFloat("_Cutoff"), cutoff);
+        if (!changed)
+            return false;
+
+        // Opaque alpha clipping, not alpha blending: preserve depth writes and render state.
+        mat.SetFloat("_AlphaClip", 1f);
+        mat.SetFloat("_Cutoff", cutoff);
+        mat.EnableKeyword("_ALPHATEST_ON");
+        EditorUtility.SetDirty(mat);
+        return true;
     }
 
     static Dictionary<string, string> LoadTexMap()

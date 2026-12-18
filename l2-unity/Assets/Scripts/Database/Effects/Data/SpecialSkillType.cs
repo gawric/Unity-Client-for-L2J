@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using System.Runtime.CompilerServices;
+using UnityEngine;
 
 public enum SpecialSkillType
 {
@@ -19,6 +20,17 @@ public enum SpecialSkillType
 /// </summary>
 public static class WeaponChargeSkill
 {
+    sealed class ChargePlayState
+    {
+        public int Frame = -1;
+        public int EffectId;
+    }
+
+    // Packet handling and the state-machine backup can both reach Play in one frame.
+    // Weak keys do not keep destroyed entities alive after they leave the world.
+    static readonly ConditionalWeakTable<Entity, ChargePlayState> RecentPlays =
+        new ConditionalWeakTable<Entity, ChargePlayState>();
+
     public static bool IsCharge(int skillId)
     {
         return EffectId(skillId) > 0;
@@ -81,12 +93,9 @@ public static class WeaponChargeSkill
         int effectId = EffectId(skillId);
         Transform target = weapon != null ? weapon : fallback;
         int grade = GradeFromSkill(skillId);
-        if (grade >= 0 && target != null)
-        {
-            Entity entity = target.GetComponentInParent<Entity>();
-            if (entity != null)
-                entity.SoulshotGrade = grade;
-        }
+        Entity entity = target != null ? target.GetComponentInParent<Entity>() : null;
+        if (grade >= 0 && entity != null)
+            entity.SoulshotGrade = grade;
         // Debug.Log(
             // "[WEAPON_SHOT] skillId=" + skillId +
             // " effectId=" + effectId +
@@ -96,6 +105,15 @@ public static class WeaponChargeSkill
             // " effects=" + (effects != null));
         if (effects == null || effectId <= 0 || target == null)
             return;
+
+        if (entity != null)
+        {
+            ChargePlayState recent = RecentPlays.GetOrCreateValue(entity);
+            if (recent.Frame == Time.frameCount && recent.EffectId == effectId)
+                return;
+            recent.Frame = Time.frameCount;
+            recent.EffectId = effectId;
+        }
 
         effects.PlayEffect(effectId, target);
     }

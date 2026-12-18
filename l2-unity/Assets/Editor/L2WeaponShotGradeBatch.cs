@@ -25,8 +25,6 @@ public static class L2WeaponShotGradeBatch
 
     const string EffectsRoot = "Assets/Resources/Data/Effects";
     const string NgStickRoot = EffectsRoot + "/soul_N_stick";
-    const string NgStickBaseGuid = "b048768f01a48944f9aa01423b440d9e";
-    const string NgStickStaticGuid = "9f325ad5b2fc5334aaae75f92da49134";
     const string NgImpactComposite = EffectsRoot + "/shot_N_atk_v1/shot_N_atk_v1_composite.prefab";
     const string NgImpactPartGuid = "a548f34d1122b374aa0019a1f48670d9";
     static readonly string[] StickVariantSuffixes = { "", "_hand", "_dual", "_throw", "_book", "_dualfist" };
@@ -81,10 +79,12 @@ public static class L2WeaponShotGradeBatch
     {
         string folder = EffectsRoot + "/" + effectName;
         string basePartPath = folder + "/" + effectName + "/" + effectName + ".prefab";
-        GameObject basePart = AssetDatabase.LoadAssetAtPath<GameObject>(basePartPath);
+        BaseEffect basePart = AssetDatabase.LoadAssetAtPath<BaseEffect>(basePartPath);
         if (basePart == null)
             throw new InvalidOperationException("Charge part missing: " + basePartPath);
-        string baseGuid = AssetDatabase.AssetPathToGUID(basePartPath);
+        if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                basePart, out string baseGuid, out long baseFileId))
+            throw new InvalidOperationException("Charge part local id missing: " + basePartPath);
 
         string staticPath = folder + "/" + effectName + "_static.prefab";
         GameObject staticRoot = PrefabUtility.InstantiatePrefab(basePart) as GameObject;
@@ -103,19 +103,31 @@ public static class L2WeaponShotGradeBatch
         {
             UnityEngine.Object.DestroyImmediate(staticRoot);
         }
-        string staticGuid = AssetDatabase.AssetPathToGUID(staticPath);
-        if (string.IsNullOrEmpty(staticGuid))
-            throw new InvalidOperationException("Static charge GUID missing: " + staticPath);
+        AssetDatabase.ImportAsset(staticPath, ImportAssetOptions.ForceSynchronousImport);
+        BaseEffect staticPart = AssetDatabase.LoadAssetAtPath<BaseEffect>(staticPath);
+        if (staticPart == null || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(
+                staticPart, out string staticGuid, out long staticFileId))
+            throw new InvalidOperationException("Static charge GUID/local id missing: " + staticPath);
 
         foreach (string suffix in StickVariantSuffixes)
         {
             string templatePath = NgStickRoot + "/soul_N_stick_composite" + suffix + ".prefab";
             if (!File.Exists(templatePath))
                 throw new FileNotFoundException("NG charge template missing", templatePath);
-            string text = File.ReadAllText(templatePath)
-                .Replace("soul_N_stick", effectName)
-                .Replace(NgStickBaseGuid, baseGuid)
-                .Replace(NgStickStaticGuid, staticGuid);
+
+            // GUID alone is insufficient: every generated prefab has its own local
+            // BaseEffect fileID. Select the expected target by variant instead of
+            // inheriting stale local ids (or stale static GUIDs) from the template.
+            bool useStatic = suffix != "" && suffix != "_dual";
+            string partGuid = useStatic ? staticGuid : baseGuid;
+            long partFileId = useStatic ? staticFileId : baseFileId;
+            string partReference = "prefab: {fileID: " + partFileId +
+                                   ", guid: " + partGuid + ", type: 3}";
+            string text = File.ReadAllText(templatePath).Replace("soul_N_stick", effectName);
+            text = System.Text.RegularExpressions.Regex.Replace(
+                text,
+                @"prefab: \{fileID: \d+, guid: [0-9a-f]+, type: 3\}",
+                partReference);
             string output = folder + "/" + effectName + "_composite" + suffix + ".prefab";
             File.WriteAllText(output, text);
             AssetDatabase.ImportAsset(output, ImportAssetOptions.ForceSynchronousImport);

@@ -96,6 +96,89 @@ public static class L2RacePrefabBuilder
         }
     }
 
+    /// <summary>Creates only absent armor and shield prefabs; rigs, clips and containers are untouched.</summary>
+    [MenuItem("L2/Races/Build Missing Armor And Shields Only")]
+    public static void BuildMissingArmorMenu() => BuildMissingArmor(false);
+
+    public static void BuildMissingArmorFromCommandLine() => BuildMissingArmor(true);
+
+    static void BuildMissingArmor(bool exitEditor)
+    {
+        int exitCode = 0;
+        try
+        {
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            var log = new List<string>();
+            int built = 0;
+            for (int i = 0; i < AllRaces.Length; i++)
+            {
+                RaceInfo race = AllRaces[i];
+                int count = BuildArmorPrefabs(race, log);
+                built += count;
+                log.Add($"{race.Race}: armor prefabs built={count}");
+            }
+
+            int shields = BuildMissingShieldPrefabs(log);
+            built += shields;
+            log.Add($"LineageNPCWeapons: shield prefabs built={shields}");
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            Debug.Log($"[RACE_PREFAB] missing armor done built={built}\n" + string.Join("\n", log));
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError("[RACE_PREFAB] missing armor " + ex);
+            exitCode = 1;
+        }
+        finally
+        {
+            if (exitEditor)
+                EditorApplication.Exit(exitCode);
+        }
+    }
+
+    static int BuildMissingShieldPrefabs(List<string> log)
+    {
+        const string folder = AnimRoot + "/LineageNPCWeapons";
+        const string matFolder = SysTexRoot + "/LineageMonstersTex7/Materials";
+        string[,] required =
+        {
+            { "centaur_warload_sheild", "centaurs_warload_t02" },
+            { "tigar_jewel_m00_wp", "tigar_jewel_t00" },
+            { "tigar_shield_m00_wp", "tigar_shield_t00" },
+            { "tigar_sigil_m00_wp", "tigar_sigil_t00" },
+        };
+
+        int built = 0;
+        for (int i = 0; i < required.GetLength(0); i++)
+        {
+            string asset = required[i, 0];
+            string prefabPath = $"{folder}/{asset}.prefab";
+            if (File.Exists(prefabPath) && new FileInfo(prefabPath).Length > 400)
+                continue;
+
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>($"{matFolder}/{required[i, 1]}.mat");
+            if (mat == null)
+            {
+                log.Add($"  SHIELD-MAT-MISS {asset}");
+                continue;
+            }
+
+            string fbxPath = $"{folder}/{asset}.fbx";
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath) == null)
+            {
+                log.Add($"  SHIELD-FBX-MISS {asset}");
+                continue;
+            }
+
+            BuildWrappedMeshPrefab(asset, fbxPath, mat, prefabPath, "User");
+            if (File.Exists(prefabPath))
+                built++;
+        }
+        return built;
+    }
+
     /// <summary>Repairs only MFighter's local-player rig; no other race assets are rebuilt.</summary>
     public static void RepairMFighterPlayerFromCommandLine()
     {
