@@ -10,6 +10,9 @@ public sealed class L2MapEffectSource : MonoBehaviour {
     public int[] wrappedRotation;
     public float drawScale;
     public float[] unrealDrawScale3D;
+    [Tooltip("Original Actor.TranslucentRenderPriority; Engine.Emitter defaults to -1.")]
+    public int translucentRenderPriority = -1;
+    public bool translucentRenderPrioritySerialized;
     [Tooltip("1: native map rendering. Other value: DrawScale explicitly applied as UParticleEmitter.Scale during generation.")]
     public float nativeSizeScale = 1f;
     public bool rotEmitter;

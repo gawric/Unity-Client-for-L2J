@@ -25,6 +25,8 @@ public static class L2SquareEffects {
         public int[] rotPerSecond;
         public bool sunAffect;
         public bool sunAffectSerialized;
+        public int translucentRenderPriority = -1;
+        public bool translucentRenderPrioritySerialized;
         public float drawScale;
         public float[] drawScale3D;
         public List<EffectGameEventRow> l2GameEvents;
@@ -80,6 +82,10 @@ public static class L2SquareEffects {
         var root = new GameObject("UNR Effects");
         SceneManager.MoveGameObjectToScene(root, ctx.Scene);
         L2MapEffectBootstrap bootstrap = root.AddComponent<L2MapEffectBootstrap>();
+        bool classicLobby = string.Equals(ctx.Id, "Lobby01", StringComparison.OrdinalIgnoreCase);
+        L2LobbyEffectDirector lobbyDirector = classicLobby
+                ? root.AddComponent<L2LobbyEffectDirector>() : null;
+        var lobbyGroups = new List<L2LobbyEffectGroup>();
         L2LegacyMovableStaticMeshActor[] movables = UnityEngine.Object.FindObjectsByType<
                 L2LegacyMovableStaticMeshActor>(FindObjectsSortMode.None);
 
@@ -138,6 +144,8 @@ public static class L2SquareEffects {
             source.sunAffectSerialized = actor.sunAffectSerialized;
             source.drawScale = draw;
             source.unrealDrawScale3D = scale;
+            source.translucentRenderPriority = actor.translucentRenderPriority;
+            source.translucentRenderPrioritySerialized = actor.translucentRenderPrioritySerialized;
             source.nativeSizeScale = ApplyDrawScaleAsSetSizeScale ? draw : 1f;
 
             int groupsBefore = groups;
@@ -189,7 +197,7 @@ public static class L2SquareEffects {
                         adaptedPps++;
                     }
                     int countPerSecond = CountPerSecond(definition, part.automaticInitialSpawning);
-                    Mesh slotMesh = ResolveSlotMesh(definition);
+                    Mesh slotMesh = ResolveSlotMesh(ctx, definition);
                     if (definition.IsMeshClass && slotMesh == null) {
                         if (string.IsNullOrWhiteSpace(definition.StaticMeshReference)) {
                             // UNR contains configured MeshEmitters with no StaticMesh tag.
@@ -221,7 +229,7 @@ public static class L2SquareEffects {
                         resourceWarnings++;
                         continue;
                     }
-                    Material[] materials = CreateMaterials(materialDir, actor, part, slotMesh, textures, shader);
+                    Material[] materials = CreateMaterials(materialDir, actor, part, slotMesh, textures, shader, ctx.Uu);
                     if (materials == null || materials.Length == 0) {
                         ResourceWarning(actor, part, "material creation failed");
                         resourceWarnings++;
@@ -237,7 +245,8 @@ public static class L2SquareEffects {
                         partObject.transform.localScale = Vector3.one * 0.4f;
                     }
                     Renderer[] renderers = CreateSlots(
-                            partObject.transform, definition, slotMesh, materials, partIndex);
+                            partObject.transform, definition, slotMesh, materials);
+                    ConfigureBeamStrip(partObject, definition, slotMesh);
                     ParticleGroupV2 group = partObject.AddComponent<ParticleGroupV2>();
                     ConfigureGroup(group, definition, part.automaticInitialSpawning,
                             countPerSecond, renderers);
@@ -260,12 +269,26 @@ public static class L2SquareEffects {
                     };
                 }
                 actorObject.AddComponent<L2MapEventEffect>().Configure(bindings, actor.zoneRenderStates);
+                foreach (EffectGameEventRow gameEvent in actor.l2GameEvents)
+                {
+                    if (!classicLobby || (gameEvent.eventCmd != 7 && gameEvent.eventCmd != 8))
+                        continue;
+                    // Classic lobby extensions are not LEC_Show/Play. The native generic
+                    // trigger ignores them; the selected lobby profile owns their visibility.
+                    var lobbyGroup = actorObject.AddComponent<L2LobbyEffectGroup>();
+                    lobbyGroup.Configure(gameEvent.eventId, gameEvent.eventCmd, lobbyDirector);
+                    lobbyGroups.Add(lobbyGroup);
+                    break;
+                }
             }
             if (groups != groupsBefore) {
                 actors++;
             }
         }
 
+        if (lobbyDirector != null) {
+            lobbyDirector.Configure(lobbyGroups.ToArray());
+        }
         Debug.Log("UNR Effects sourceActors=" + file.actors.Count + " sourceParts=" + sourceParts
                 + " actors=" + actors + " parts=" + groups + " groups=" + groups
                 + " slots=" + slots + " resourceWarnings=" + resourceWarnings
@@ -429,19 +452,48 @@ public static class L2SquareEffects {
                 ? Math.Max(0, definition.InitialParticlesPerSecond) : 0;
     }
 
-    static Mesh ResolveSlotMesh(UcEmitterDefinition definition) {
+    static Mesh ResolveSlotMesh(L2SquareContext ctx, UcEmitterDefinition definition) {
         if (definition.IsMeshClass) {
             // Map emitters retain the authored UE plane and pivot. The ground-plane
             // normalization is a skill-viewer heuristic and turns vertical signs flat.
             return string.IsNullOrWhiteSpace(definition.StaticMeshReference)
                     ? null : L2EffectGeneratorViewerImport.TryImportMesh(
-                            definition.StaticMeshReference, normalizeGroundPlane: false);
+                            definition.StaticMeshReference, normalizeGroundPlane: false,
+                            mapCoordinates: true);
+        }
+        if (L2EffectGeneratorMaterialConfigurator.IsBeamEmitter(definition.ClassName)) {
+            int points = Mathf.Clamp(definition.HighFrequencyPoints,
+                    2, L2BeamEmitterStripBuilder.MaxSegments + 1);
+            string directory = ctx.Dir + "/Effects/Meshes";
+            L2EffectImportUtil.EnsureFolder(directory);
+            string path = directory + "/L2BeamEmitterStrip_HF" + points + ".asset";
+            Mesh mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+            if (mesh == null) {
+                mesh = L2BeamEmitterStripBuilder.Build(points, 1f, 1f, HideFlags.None);
+                AssetDatabase.CreateAsset(mesh, path);
+            }
+            return mesh;
         }
         return Resources.GetBuiltinResource<Mesh>("Quad.fbx");
     }
 
+    static void ConfigureBeamStrip(GameObject partObject, UcEmitterDefinition definition, Mesh mesh) {
+        if (!L2EffectGeneratorMaterialConfigurator.IsBeamEmitter(definition.ClassName)) {
+            return;
+        }
+        L2BeamStripMeshBuilder builder = partObject.AddComponent<L2BeamStripMeshBuilder>();
+        var serialized = new SerializedObject(builder);
+        serialized.FindProperty("_highFrequencyPoints").intValue = Mathf.Clamp(
+                definition.HighFrequencyPoints, 2, L2BeamEmitterStripBuilder.MaxSegments + 1);
+        serialized.FindProperty("_beamTextureUScale").floatValue = 1f;
+        serialized.FindProperty("_beamTextureVScale").floatValue = 1f;
+        serialized.FindProperty("_stripMesh").objectReferenceValue = mesh;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        builder.ApplyToFilters();
+    }
+
     static Material[] CreateMaterials(string directory, EffectActorRow actor, EffectPartRow part,
-            Mesh slotMesh, List<Texture2D> textures, Shader shader) {
+            Mesh slotMesh, List<Texture2D> textures, Shader shader, float mapUu) {
         UcEmitterDefinition definition = part.definition;
         int count = definition.IsMeshClass && slotMesh != null
                 ? Math.Max(1, slotMesh.subMeshCount) : 1;
@@ -462,13 +514,31 @@ public static class L2SquareEffects {
                 Debug.LogWarning("L2_MAP_EFFECT_RESOURCE " + actor.name + "/" + part.name + ": " + status);
                 return null;
             }
+            // Native deferred emitters draw higher TranslucentRenderPriority first.
+            // Engine.Emitter's native default -1 retains queue 3000; larger values
+            // use lower queues. BackToFront and source actor/part order follow it.
+            material.renderQueue = Mathf.Clamp(
+                    3000 - (actor.translucentRenderPriority + 1),
+                    (int)RenderQueue.Transparent, 5000);
+            if (definition.IsMeshClass && material.HasProperty("_L2FxMapCoordinates")) {
+                material.SetFloat("_L2FxMapCoordinates", 1f);
+                // PSK import stores raw vertices * 0.01. Native map emitters use
+                // raw vertices * StartSize in map units, without skill calibration.
+                material.SetFloat("_L2FxWorldCalibration", 1f / (mapUu * 0.01f));
+            }
+            if (L2EffectGeneratorMaterialConfigurator.IsBeamEmitter(definition.ClassName)) {
+                // Map actor transforms already use UE(Y,Z,X). Beam geometry must use
+                // the same basis and authored UU sizes, not the skill-viewer calibration.
+                material.SetFloat("_L2FxMapCoordinates", 1f);
+                material.SetFloat("_L2FxWorldCalibration", 1f);
+            }
             materials[i] = material;
         }
         return materials;
     }
 
     static Renderer[] CreateSlots(Transform parent, UcEmitterDefinition definition,
-            Mesh slotMesh, Material[] materials, int drawOrder) {
+            Mesh slotMesh, Material[] materials) {
         int count = Math.Max(1, definition.MaxParticles);
         string baseName = string.IsNullOrWhiteSpace(definition.ParticleSlotName)
                 ? definition.EmitterName : definition.ParticleSlotName;
@@ -482,9 +552,11 @@ public static class L2SquareEffects {
             filter.sharedMesh = slotMesh;
             MeshRenderer renderer = slot.AddComponent<MeshRenderer>();
             renderer.sharedMaterials = materials;
-            // Preserve the authored emitter-part order for the GPU compositor.
-            renderer.rendererPriority = drawOrder;
-            renderer.sortingOrder = drawOrder;
+            // Native deferred emitters sort by TranslucentRenderPriority, then by
+            // native bounds-center distance back-to-front. The material queue carries
+            // the priority; a synthetic actorRef rendererPriority would override depth.
+            renderer.rendererPriority = 0;
+            renderer.sortingOrder = 0;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.lightProbeUsage = LightProbeUsage.Off;

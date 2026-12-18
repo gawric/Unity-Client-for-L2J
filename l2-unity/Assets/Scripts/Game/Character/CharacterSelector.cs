@@ -63,6 +63,7 @@ public class CharacterSelector : MonoBehaviour
         _pawnData = LogonGrps;
         _characterGameObjects = new List<GameObject>();
         _selectedCharacterSlot = -1;
+        SelectLobbyEffects(-1);
 
         for (int i = 0; i < characters.Count; i++) {
             SpawnCharacterSlot(i);
@@ -87,6 +88,7 @@ public class CharacterSelector : MonoBehaviour
         _pawnData = LogonGrps;
         _characterGameObjects = new List<GameObject>();
         _selectedCharacterSlot = -1;
+        SelectLobbyEffects(-1);
 
         for (int i = 0; i < characters.Count; i++)
         {
@@ -148,6 +150,7 @@ public class CharacterSelector : MonoBehaviour
 
             _selectedCharacterSlot = slot;
             _selectedCharacter = _characters[slot];
+            SelectLobbyEffects(_selectedCharacter.ClassId);
 
             CharSelectWindow.Instance.SelectSlot(slot);
         }
@@ -171,6 +174,7 @@ public class CharacterSelector : MonoBehaviour
 
             _selectedCharacterSlot = slot;
             _selectedCharacterInterlude = _charactersInterlude[slot];
+            SelectLobbyEffects(_selectedCharacterInterlude.ClassId);
 
             CharSelectWindow.Instance.SelectInterludeSlot(slot);
         }
@@ -197,6 +201,32 @@ public class CharacterSelector : MonoBehaviour
             // Debug.LogWarning("Requesting delete character , slot: " + SelectedSlot);
     }
 
+
+    static void ResolveLobbyEvents(int classId, out int playEventId, out int showEventId)
+    {
+        // Native Lobby01 groups: EventCmd=8 is L2EventShow, EventCmd=7 is L2EventPlay.
+        // The first six ranges are the original base-class ids from CharacterClass.
+        showEventId = -1;
+        if (classId >= 0 && classId <= 9) showEventId = 0;       // Human Fighter
+        else if (classId >= 10 && classId <= 17) showEventId = 10; // Human Mage
+        else if (classId >= 18 && classId <= 24) showEventId = 18; // Elven Fighter
+        else if (classId >= 25 && classId <= 30) showEventId = 25; // Elven Mage
+        else if (classId >= 31 && classId <= 37) showEventId = 31; // Dark Fighter
+        else if (classId >= 38 && classId <= 43) showEventId = 38; // Dark Mage
+
+        playEventId = -1;
+        if (classId >= 44 && classId <= 52) playEventId = 3;     // Orc, fighter and mage
+        else if (classId >= 53 && classId <= 57) playEventId = 4; // Dwarf
+    }
+
+    void SelectLobbyEffects(int classId)
+    {
+        L2LobbyEffectDirector director = FindAnyObjectByType<L2LobbyEffectDirector>(FindObjectsInactive.Include);
+        if (director == null)
+            return;
+        ResolveLobbyEvents(classId, out int playEventId, out int showEventId);
+        director.SelectEvents(playEventId, showEventId);
+    }
 
     void Update() {
         if(_charSelectCamera == null) {

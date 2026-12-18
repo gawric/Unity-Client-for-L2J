@@ -141,6 +141,14 @@ public sealed class UcEmitterDefinition
     public bool RespawnDeadParticles = true;
 
     public float Opacity = 1f;
+    // Native UParticleEmitter render state. Map UNR export overwrites these with
+    // serialized values or the tagged Engine.u defaults; UC-only effects retain CDO.
+    public bool AlphaTest = true;
+    public int AlphaRef;
+    public bool ZTest = true;
+    public bool ZWrite;
+    public bool UseMeshBlendMode = true;
+    public bool UseParticleColor;
     /// <summary>Original UParticleEmitter.WeatherRangeTime; values remain authored HHMM.</summary>
     public List<UcRange> WeatherRangeTime = new List<UcRange>();
     public float FadeInEndTime;

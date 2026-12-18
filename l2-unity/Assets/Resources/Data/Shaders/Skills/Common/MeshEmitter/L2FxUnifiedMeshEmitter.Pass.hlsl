@@ -86,6 +86,7 @@ CBUFFER_START(UnityPerMaterial)
     float _SpinSpsMode;
 
     float _L2FxWorldCalibration;
+    float _L2FxMapCoordinates;
     float _StartSize;
     float4 _StartSizeRange;
     float _StartSizeXY;
@@ -618,11 +619,13 @@ Varyings vert(Attributes IN)
     }
     else
     {
-        // Imported mesh axes are UE(X,Z,Y) in Unity.
+        // Skills use the viewer basis UE(X,Z,Y). Map PSKX import restores native
+        // USX Y before UE(Y,Z,X); unsigned StartSizeRange follows those native axes.
+        float3 sizeUnity = _L2FxMapCoordinates > 0.5
+            ? float3(finalSizeUe.y, finalSizeUe.z, finalSizeUe.x)
+            : float3(finalSizeUe.x, finalSizeUe.z, finalSizeUe.y);
         // VertMesh already applied UU→meters * StartSize * sprite K (1.1).
-        localMeshOS = vertMeshAnim
-            ? meshPositionOS
-            : meshPositionOS * float3(finalSizeUe.x, finalSizeUe.z, finalSizeUe.y);
+        localMeshOS = vertMeshAnim ? meshPositionOS : meshPositionOS * sizeUnity;
         if (_SpinParticles > 0.5)
         {
             float3 yawPitchRollUru = L2Fx_MeshSpin_EvaluateYawPitchRollUru(

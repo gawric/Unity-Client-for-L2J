@@ -47,6 +47,7 @@ Shader "L2/Effects/MeshEmitter"
         [Enum(Vector,0,Ranges,1)] _SpinSpsMode ("Spin SPS Source", Float) = 0
 
         _L2FxWorldCalibration ("World Calibration K", Float) = 1.8
+        [Toggle] _L2FxMapCoordinates ("L2Unpacker Map Coordinates UE(Y,Z,X)", Float) = 0
         _StartSize ("StartSize Uniform", Float) = 1
         _StartSizeRange ("StartSize Uniform Min Max", Vector) = (1, 1, 0, 0)
         _StartSizeXY ("StartSize XY", Float) = 1
@@ -164,6 +165,7 @@ Shader "L2/Effects/MeshEmitter"
         [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Src Blend", Float) = 1
         [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Dst Blend", Float) = 0
         [Toggle] _ZWrite ("ZWrite", Float) = 0
+        [Enum(UnityEngine.Rendering.CompareFunction)] _ZTest ("ZTest", Float) = 4
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 0
     }
 
@@ -185,7 +187,7 @@ Shader "L2/Effects/MeshEmitter"
 
         Blend [_SrcBlend] [_DstBlend]
         ZWrite [_ZWrite]
-        ZTest LEqual
+        ZTest [_ZTest]
         Cull [_Cull]
 
         Pass

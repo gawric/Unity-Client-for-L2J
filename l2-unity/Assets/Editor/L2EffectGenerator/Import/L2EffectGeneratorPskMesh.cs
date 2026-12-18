@@ -6,8 +6,9 @@ using System.Text;
 using UnityEngine;
 
 /// <summary>
-/// PSK/PSKX → Unity Mesh, same UE→Unity basis as the effect viewer
-/// (UE XZY * 0.01, ground rings flattened onto XZ).
+/// PSK/PSKX → Unity Mesh. Skills retain the viewer basis UE(X,Z,Y) * 0.01.
+/// UModel PSKX static meshes have Y opposite to the native USX vertex stream;
+/// map emitters restore that sign before the L2Unpacker UE(Y,Z,X) conversion.
 /// </summary>
 public static class L2EffectGeneratorPskMesh
 {
@@ -19,7 +20,8 @@ public static class L2EffectGeneratorPskMesh
         public long DataStart;
     }
 
-    public static Mesh Load(string path, Mesh dest = null, bool normalizeGroundPlane = true)
+    public static Mesh Load(string path, Mesh dest = null, bool normalizeGroundPlane = true,
+        bool mapCoordinates = false)
     {
         byte[] bytes = File.ReadAllBytes(path);
         var chunks = ReadChunks(bytes);
@@ -37,7 +39,9 @@ public static class L2EffectGeneratorPskMesh
             float x = BitConverter.ToSingle(bytes, o);
             float y = BitConverter.ToSingle(bytes, o + 4);
             float z = BitConverter.ToSingle(bytes, o + 8);
-            verts[i] = new Vector3(x, z, y) * 0.01f;
+            verts[i] = (mapCoordinates
+                ? new Vector3(-y, z, x)
+                : new Vector3(x, z, y)) * 0.01f;
         }
 
         int wedgeStride = wedges.DataCount > 0 ? wedges.DataSize : 16;
@@ -57,6 +61,8 @@ public static class L2EffectGeneratorPskMesh
             float u = BitConverter.ToSingle(bytes, o + 4);
             float v = BitConverter.ToSingle(bytes, o + 8);
             meshVerts.Add(verts[idx]);
+            // RenderDoc confirms D3D9 V grows down from the image's top row.
+            // Unity V grows up from the bottom, for map and skill PSK meshes alike.
             meshUv.Add(new Vector2(u, 1f - v));
         }
 
@@ -91,8 +97,17 @@ public static class L2EffectGeneratorPskMesh
 
             List<int> tris = submeshTris[matIndex];
             tris.Add(a);
-            tris.Add(c);
-            tris.Add(b);
+            if (mapCoordinates)
+            {
+                // Restoring the PSKX Y reflection reverses the geometric winding.
+                tris.Add(b);
+                tris.Add(c);
+            }
+            else
+            {
+                tris.Add(c);
+                tris.Add(b);
+            }
         }
 
         if (normalizeGroundPlane)

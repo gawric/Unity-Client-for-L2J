@@ -54,9 +54,10 @@ public static class L2SquareMesh {
     }
 
     [Serializable]
-    class Triangle {
+    internal sealed class Triangle {
         public string texture;
         public string texturePackage;
+        public int node = -1;
         public int waterMaterial = -1;
         public int lightmapTexture = -1;
         public int lightmapVariant = -1;
@@ -103,8 +104,13 @@ public static class L2SquareMesh {
                 : MaterialDir(settings, ctx, textureDir);
 
         var groups = new List<MeshGroup>();
+        var skyTriangles = new List<Triangle>();
         foreach (Triangle triangle in file.triangles) {
             if (triangle == null || string.IsNullOrEmpty(triangle.texture)) {
+                continue;
+            }
+            if (ctx.SkyNodes.Contains(triangle.node)) {
+                skyTriangles.Add(triangle);
                 continue;
             }
             string triangleTextureDir = string.IsNullOrEmpty(triangle.texturePackage)
@@ -152,52 +158,56 @@ public static class L2SquareMesh {
             Add(group.data, triangle.c);
         }
 
-        Mesh mesh = Build(objectName, groups);
-        string meshPath = ctx.Dir + "/" + objectName + ".asset";
-        Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
-        if (existing == null) {
-            AssetDatabase.CreateAsset(mesh, meshPath);
-        } else {
-            existing.Clear();
-            EditorUtility.CopySerialized(mesh, existing);
-            mesh = existing;
-        }
+        if (groups.Count > 0) {
+            Mesh mesh = Build(objectName, groups);
+            string meshPath = ctx.Dir + "/" + objectName + ".asset";
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+            if (existing == null) {
+                AssetDatabase.CreateAsset(mesh, meshPath);
+            } else {
+                existing.Clear();
+                EditorUtility.CopySerialized(mesh, existing);
+                mesh = existing;
+            }
 
-        var materials = new Material[groups.Count];
-        var lightmapBindings = new List<L2BspLightmapVariants.Binding>();
-        for (int i = 0; i < groups.Count; i++) {
-            MeshGroup group = groups[i];
-            if (!savedBsp) {
-                materials[i] = Material(materialDir, group.texture, group.textureDir, twoSided);
-                continue;
+            var materials = new Material[groups.Count];
+            var lightmapBindings = new List<L2BspLightmapVariants.Binding>();
+            for (int i = 0; i < groups.Count; i++) {
+                MeshGroup group = groups[i];
+                if (!savedBsp) {
+                    materials[i] = Material(materialDir, group.texture, group.textureDir, twoSided);
+                    continue;
+                }
+                if (group.waterMaterial >= 0) {
+                    materials[i] = BspOceanMaterial(materialDir, group,
+                            file.waterMaterials[group.waterMaterial]);
+                    continue;
+                }
+                LightmapAtlas atlas = group.atlas >= 0
+                        ? FindAtlas(file.atlases, group.atlas, group.variant, dataFile)
+                        : null;
+                string lightmapPath = atlas == null ? null : ctx.Dir + "/" + atlas.file;
+                float lightScale = file.lightScale > 0f ? file.lightScale : 2f;
+                Texture2D[] lightmapVariants;
+                materials[i] = BspLightmapMaterial(
+                        materialDir, group, group.textureDir, lightmapPath, file.atlases, ctx.Dir,
+                        dataFile, twoSided, lightScale, out lightmapVariants);
+                if (lightmapVariants.Length > 1) {
+                    lightmapBindings.Add(new L2BspLightmapVariants.Binding {
+                        material = materials[i],
+                        variants = lightmapVariants
+                    });
+                }
             }
-            if (group.waterMaterial >= 0) {
-                materials[i] = BspOceanMaterial(materialDir, group,
-                        file.waterMaterials[group.waterMaterial]);
-                continue;
+            GameObject root = Place(ctx.Scene, mesh, materials, objectName, layerName);
+            if (lightmapBindings.Count > 0) {
+                L2BspLightmapVariants.Configure(root, lightmapBindings);
             }
-            LightmapAtlas atlas = group.atlas >= 0
-                    ? FindAtlas(file.atlases, group.atlas, group.variant, dataFile)
-                    : null;
-            string lightmapPath = atlas == null ? null : ctx.Dir + "/" + atlas.file;
-            float lightScale = file.lightScale > 0f ? file.lightScale : 2f;
-            Texture2D[] lightmapVariants;
-            materials[i] = BspLightmapMaterial(
-                    materialDir, group, group.textureDir, lightmapPath, file.atlases, ctx.Dir,
-                    dataFile, twoSided, lightScale, out lightmapVariants);
-            if (lightmapVariants.Length > 1) {
-                lightmapBindings.Add(new L2BspLightmapVariants.Binding {
-                    material = materials[i],
-                    variants = lightmapVariants
-                });
-            }
+            Debug.Log(objectName + " tris=" + (file.triangles.Count - skyTriangles.Count)
+                    + " skyTris=" + skyTriangles.Count + " submeshes=" + groups.Count
+                    + (savedBsp ? " shader=" + BspLightmapShader : ""));
         }
-        GameObject root = Place(ctx.Scene, mesh, materials, objectName, layerName);
-        if (lightmapBindings.Count > 0) {
-            L2BspLightmapVariants.Configure(root, lightmapBindings);
-        }
-        Debug.Log(objectName + " tris=" + file.triangles.Count + " submeshes=" + groups.Count
-                + (savedBsp ? " shader=" + BspLightmapShader : ""));
+        L2SquareLocalSky.PlaceTriangles(ctx, objectName, skyTriangles);
     }
 
     static void Add(List<float> group, float[] vertex) {

@@ -347,7 +347,7 @@ public sealed class L2FxCompositorRenderPass : ScriptableRenderPass
         DrawingSettings drawing = CreateDrawingSettings(
             ForwardOnlyTag,
             ref renderingData,
-            SortingCriteria.SortingLayer | SortingCriteria.RenderQueue);
+            SortingCriteria.CommonTransparent);
         drawing.perObjectData = PerObjectData.None;
 
         context.DrawRenderers(renderingData.cullResults, ref drawing, ref _filtering);
@@ -400,7 +400,7 @@ public sealed class L2FxCompositorRenderPass : ScriptableRenderPass
         DrawingSettings drawing = CreateDrawingSettings(
             ForwardOnlyTag,
             ref renderingData,
-            SortingCriteria.SortingLayer | SortingCriteria.RenderQueue);
+            SortingCriteria.CommonTransparent);
         drawing.perObjectData = PerObjectData.None;
         context.DrawRenderers(renderingData.cullResults, ref drawing, ref filtering);
     }

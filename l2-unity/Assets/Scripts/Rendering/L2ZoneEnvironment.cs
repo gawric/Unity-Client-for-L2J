@@ -30,6 +30,10 @@ public sealed class L2ZoneEnvironment : MonoBehaviour {
         public float[] distanceFogColor;
         public float distanceFogStart;
         public float distanceFogEnd;
+        public float[] location;
+        public bool useDefaultMap = true;
+        public float texUPanSpeed = 0.2f;
+        public float texVPanSpeed = 0.2f;
     }
 
     [Serializable]

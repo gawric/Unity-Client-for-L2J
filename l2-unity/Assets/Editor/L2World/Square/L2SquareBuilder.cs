@@ -20,6 +20,11 @@ public static class L2SquareBuilder {
         RunBuild("20_18");
     }
 
+    [MenuItem("L2/Maps/Build Lobby01 Character Select")]
+    public static void BuildLobby01CharacterSelect() {
+        RunBuild("Lobby01");
+    }
+
     /// <summary>Batch entry point: -executeMethod L2SquareBuilder.BuildFromArgs -l2Map Lobby01.</summary>
     public static void BuildFromArgs() {
         string[] args = Environment.GetCommandLineArgs();
@@ -87,6 +92,7 @@ public static class L2SquareBuilder {
 
         Keep(scene, build.preserve);
         var ctx = new L2SquareContext(id, dir, uu, scene);
+        L2SquareLocalSky.Prepare(ctx);
         foreach (PartFile part in manifest.parts) {
             if (part == null || string.IsNullOrEmpty(part.kind) || string.IsNullOrEmpty(part.file)) {
                 continue;
@@ -103,6 +109,7 @@ public static class L2SquareBuilder {
                     dir + " contains sun-affected trees but has no staticMeshSunMasks part");
         }
         L2SquareMesh.ApplyTerrain(ctx);
+        L2SquareLocalSky.Finish(ctx);
         EditorSceneManager.MarkSceneDirty(scene);
         if (!EditorSceneManager.SaveScene(scene)) {
             throw new InvalidOperationException("Could not save built square scene: " + scenePath);
@@ -168,6 +175,9 @@ public static class L2SquareBuilder {
             case "effects":
                 L2SquareEffects.Place(ctx, dataFile);
                 break;
+            case "lobbyScenes":
+                L2SquareLobby.Place(ctx, dataFile);
+                break;
             default:
                 Debug.LogWarning("Square part is not built yet: " + part.kind + " (" + dataFile + ")");
                 break;
@@ -217,6 +227,9 @@ public sealed class L2SquareContext {
     public readonly Scene Scene;
     public bool RequiresSunMasks;
     public bool SunMasksApplied;
+    public readonly HashSet<int> SkyNodes = new HashSet<int>();
+    public L2ZoneEnvironment.ZoneRow SkyZone;
+    public int SkyTriangleCount;
     public readonly List<L2SquareDeFireActor> DeFireActors = new List<L2SquareDeFireActor>();
 
     public L2SquareContext(string id, string dir, float uu, Scene scene) {

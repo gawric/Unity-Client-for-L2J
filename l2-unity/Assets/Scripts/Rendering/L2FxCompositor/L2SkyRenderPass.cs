@@ -32,7 +32,9 @@ public sealed class L2SkyRenderPass : ScriptableRenderPass
         if (!ShouldRun(ref renderingData))
             return;
 
-        EnsureBackdropMaterial();
+        bool localSky = L2LocalSky.IsActiveCamera(renderingData.cameraData.camera);
+        if (!localSky)
+            EnsureBackdropMaterial();
         RTHandle cameraColor = renderingData.cameraData.renderer.cameraColorTargetHandle;
         RTHandle cameraDepth = renderingData.cameraData.renderer.cameraDepthTargetHandle;
         if (cameraColor == null)
@@ -49,7 +51,7 @@ public sealed class L2SkyRenderPass : ScriptableRenderPass
             cmd.SetGlobalFloat(FxGainId, 1f);
             // Globals only — no blit. Floor already used them in the opaque pass.
 
-            if (_backdropMaterial != null)
+            if (!localSky && _backdropMaterial != null)
             {
                 _backdropMaterial.SetVector(SkyColorId, ResolveSkyColor(renderingData.cameraData.camera));
                 _backdropMaterial.SetVector(LowerHazeColorId, L2HazeRing.CurrentTint);
@@ -74,7 +76,7 @@ public sealed class L2SkyRenderPass : ScriptableRenderPass
             _settings.celestialLayerMask,
             QueueRange(3000, 5000));
 
-        if (_backdropMaterial != null)
+        if (!localSky && _backdropMaterial != null)
         {
             // Colour only: original 1475 fills every below-horizon pixel,
             // then later world drawing covers it. Binding deferred depth
@@ -178,6 +180,9 @@ public sealed class L2SkyRenderPass : ScriptableRenderPass
         }
 
         Camera renderingCamera = renderingData.cameraData.camera;
+        if (L2LocalSky.IsActiveCamera(renderingCamera))
+            return true;
+
         CameraController controller = CameraController.Instance;
         if (controller == null || !controller.isActiveAndEnabled)
             return false;

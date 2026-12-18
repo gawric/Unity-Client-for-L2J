@@ -4,6 +4,7 @@ Shader "L2/Effects/BeamEmitter"
     {
         _MainTex ("Texture", 2D) = "white" {}
         _L2FxWorldCalibration ("World Calibration", Float) = 1.4
+        [Toggle] _L2FxMapCoordinates ("L2Unpacker Map Coordinates UE(Y,Z,X)", Float) = 0
         _SizeRange ("StartSizeRange.X Min Max", Vector) = (5, 8.333, 0, 0)
         _StartLocationOffsetUc ("StartLocationOffset UE", Vector) = (0, 0, 150, 0)
         _StartLocationRangeXUc ("StartLocation X Min Max", Vector) = (-9.167, 9.167, 0, 0)
@@ -84,6 +85,7 @@ Shader "L2/Effects/BeamEmitter"
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
                 float _L2FxWorldCalibration;
+                float _L2FxMapCoordinates;
                 float4 _SizeRange;
                 float4 _StartLocationOffsetUc;
                 float4 _StartLocationRangeXUc;
@@ -204,6 +206,11 @@ Shader "L2/Effects/BeamEmitter"
                     L2Fx_UcPositionToUnityMeters(startUe, _L2FxWorldCalibration);
                 float3 endOS =
                     L2Fx_UcPositionToUnityMeters(endUe, _L2FxWorldCalibration);
+                if (_L2FxMapCoordinates > 0.5)
+                {
+                    startOS = float3(startUe.y, startUe.z, startUe.x) * L2_UU_TO_METERS;
+                    endOS = float3(endUe.y, endUe.z, endUe.x) * L2_UU_TO_METERS;
+                }
                 float3 startWS = TransformObjectToWorld(startOS);
                 float3 endWS = TransformObjectToWorld(endOS);
                 float widthMeters =

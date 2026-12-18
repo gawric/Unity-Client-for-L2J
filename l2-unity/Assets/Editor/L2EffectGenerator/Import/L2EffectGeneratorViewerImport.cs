@@ -56,7 +56,8 @@ public static class L2EffectGeneratorViewerImport
         return AssetDatabase.LoadAssetAtPath<Texture2D>(destPath);
     }
 
-    public static Mesh TryImportMesh(string staticMeshReference, bool normalizeGroundPlane = true)
+    public static Mesh TryImportMesh(string staticMeshReference, bool normalizeGroundPlane = true,
+        bool mapCoordinates = false)
     {
         if (!L2EffectImportUtil.TryParseRef(staticMeshReference, out string package, out string objectName))
         {
@@ -111,14 +112,14 @@ public static class L2EffectGeneratorViewerImport
                 ? MeshDestFolder : MeshDestFolder + "/Map");
             if (existing != null)
             {
-                L2EffectGeneratorPskMesh.Load(psk, existing, normalizeGroundPlane);
+                L2EffectGeneratorPskMesh.Load(psk, existing, normalizeGroundPlane, mapCoordinates);
                 existing.name = objectName;
                 EditorUtility.SetDirty(existing);
                 AssetDatabase.SaveAssetIfDirty(existing);
             }
             else
             {
-                Mesh mesh = L2EffectGeneratorPskMesh.Load(psk, null, normalizeGroundPlane);
+                Mesh mesh = L2EffectGeneratorPskMesh.Load(psk, null, normalizeGroundPlane, mapCoordinates);
                 mesh.name = objectName;
                 AssetDatabase.CreateAsset(mesh, destPath);
                 AssetDatabase.ImportAsset(destPath);

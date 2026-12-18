@@ -597,7 +597,22 @@ public static class L2EffectGeneratorMaterialConfigurator
         }
         SetFloat(material, "_SrcBlend", (float)src);
         SetFloat(material, "_DstBlend", (float)dst);
+        // Native UseMeshBlendMode=false + PTDS_Regular writes depth regardless
+        // of the emitter's serialized ZWrite default. Other styles retain it.
+        if (IsMeshEmitter(emitter.ClassName) && !emitter.UseMeshBlendMode &&
+            string.Equals(emitter.DrawStyle, "PTDS_Regular", StringComparison.OrdinalIgnoreCase))
+        {
+            zWrite = true;
+        }
         SetFloat(material, "_ZWrite", zWrite ? 1f : 0f);
+        SetFloat(material, "_ZTest", emitter.ZTest
+            ? (float)CompareFunction.LessEqual : (float)CompareFunction.Always);
+        // D3D9 uses D3DCMP_GREATER against an 8-bit AlphaRef. The half-step
+        // threshold preserves quantized texels strictly greater than AlphaRef.
+        bool alphaTest = emitter.AlphaTest &&
+            (!IsMeshEmitter(emitter.ClassName) || !emitter.UseMeshBlendMode);
+        SetFloat(material, "_AlphaClipThreshold", alphaTest
+            ? (Mathf.Clamp(emitter.AlphaRef, 0, 255) + 0.5f) / 255f : -1f);
         bool cullOff = !IsMeshEmitter(emitter.ClassName) || emitter.RenderTwoSided;
         SetFloat(material, "_Cull", cullOff ? (float)CullMode.Off : (float)CullMode.Back);
     }
