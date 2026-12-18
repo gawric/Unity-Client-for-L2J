@@ -2569,3 +2569,8 @@ l2-unity/tools/UModel/
 !l2-unity/Assets/Resources/Data/**/*.cginc.meta
 !l2-unity/Assets/Resources/Data/**/*.compute
 !l2-unity/Assets/Resources/Data/**/*.compute.meta
+
+# Python bytecode and Unity metadata for generated cache folders.
+__pycache__/
+__pycache__.meta
+*.py[cod]
